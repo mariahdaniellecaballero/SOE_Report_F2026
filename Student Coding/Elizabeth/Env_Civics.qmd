@@ -355,8 +355,92 @@ civa <- civa %>% rename_at('Outlets', ~'Local News Outlets')
 civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
 civa <- civa %>% rename_at('bb', ~'Percent of households with broadband')
 civa <- civa %>% rename_at('lv', ~'Library visits per 10,000 residents')
+```
 
 
+## Dr. Cab's Code 
+```{r}
+## notes: missing CT? Number of news outlets is misleading as an indicator 
+
+## set global aesthetics
+library(janitor)
+library(tidyverse)
+library(sysfonts)
+library(showtext)
+library(ggh4x)
+
+# colors 
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
+
+## add fonts
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+# ggplot theme
+theme_soe <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      legend.position  = "bottom",
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+
+## prep data for visualizing
+civa_bar <- civa |> 
+  mutate(geography = case_when(
+    Geo %in%c("MA", "ME", "NH", "RI", "VT") ~  "USEPA", 
+    Geo %in%c("United States") ~ "United States", 
+    .default = "County")) |> 
+  pivot_longer(
+    cols = c(`Local News Outlets`:`Social Associations`),
+    names_to = "indicator",
+    values_to = "value") |>
+  mutate(Geo = str_remove(Geo, " County$")) |> 
+   mutate(geography = factor(geography, levels = c("County", "USEPA", "United States"))) |> 
+    arrange(geography, Geo) |> 
+   mutate(Geo = factor(Geo, levels = unique(Geo))) 
+
+    
+## plot 
+ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
+  geom_col() +
+  facet_wrap2(~ indicator, scales = "free_y", ncol = 3) +
+  facetted_pos_scales(
+    y = list(
+      indicator == "Library visits per 10,000 residents" ~
+        scale_y_continuous(breaks = c(50000, 100000, 150000),
+                           labels = scales::comma,
+                           expand = expansion(mult = c(0, 0.02))))) + 
+  scale_fill_manual(values = c("County" = "#608ED8",
+                               "USEPA" = "#EC940C",
+                               "United States" = "#737F2E")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(x = NULL, y = NULL, fill = "Geography") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(face = "bold")) 
+  
 ```
 
 # Figure 3
