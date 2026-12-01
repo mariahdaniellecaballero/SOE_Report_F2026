@@ -19,7 +19,12 @@ install.packages("dplyr")
 install.packages("googlesheets4")
 install.packages("devtools")
 install.packages("totalcensus")
-
+install.packages("stringr")
+install.packages('sf')
+install.packages('crsuggest')
+install.packages('biscale')
+install.packages('RColorBrewer')
+install.packages('cowplot')
 ```
 
 ```{r}
@@ -35,7 +40,12 @@ library(dplyr)
 library(googlesheets4)
 library(devtools) 
 library(totalcensus)
-
+library(stringr)
+library(sf)
+library(crsuggest)
+library(biscale)
+library(RColorBrewer)
+library(cowplot)
 ```
 
 ## Github
@@ -56,17 +66,11 @@ devtools::install_github("countyhealthrankings/countyhealthR")
 
 
 
-# Figure 1
-```{r}
-#civic engagement
-
-```
-
+## Figure 1
 ##Data Tidying Figure 1
 
 #Voter Turnout
 ```{r}
-
 us_vot <- get_chrr_measure_data(
   geography = "county",
   measure = 177,
@@ -77,8 +81,9 @@ us_vot <- us_vot |> subset(select = -c(numerator,denominator,ci_low,ci_high))
 us_vot$fips <- paste(us_vot$state_fips,us_vot$county_fips)
 
 us_vot_avg <- data.frame(
-  fips = c("00000"),
+  fips = c("United States"),
   raw_value = c(mean(us_vot$raw_value, na.rm = TRUE)))
+
 
 ne_vot <- get_chrr_measure_data(
   geography = "state",
@@ -86,10 +91,6 @@ ne_vot <- get_chrr_measure_data(
   release_year = 2024
 ) |> filter(state_fips %in%  c("25", "09", "23", "33", "50", "44")
             )|> subset(select = -c(numerator,denominator,ci_low,ci_high))
-
-ne_vot_avg <- data.frame(
-  fips = c("ne"),
-  raw_value = c(mean(ne_vot$raw_value, na.rm = TRUE)))
 
 county_vot <- get_chrr_measure_data(
   geography = "county",
@@ -101,37 +102,137 @@ county_vot <- get_chrr_measure_data(
 ne_vot$fips <- paste(ne_vot$state_fips,ne_vot$county_fips)
 county_vot$fips <- paste(county_vot$state_fips,county_vot$county_fips)
 
-scalar_vot <- bind_rows(county_vot, ne_vot, us_vot_avg, ne_vot_avg)
+scalar_vot <- bind_rows(county_vot, ne_vot)
 
 scalar_vot$fips <- stringr::str_replace_all(scalar_vot$fips, "\\s+", "")
 
-scalar_vot$state_fips <- NULL
-scalar_vot$county_fips <- NULL
+scalar_vot <- bind_rows(scalar_vot, us_vot_avg)
+
+county_vot <- scalar_vot |> filter(county_fips %in%  c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"))
+county_vot$fips <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
+county_vot$state_fips <- NULL
+county_vot$county_fips <- NULL
+county_vot <- county_vot %>% rename_at('fips', ~'Geo')
+county_vot <- county_vot %>% rename_at('raw_value', ~'vot')
+
+state_vot <- scalar_vot |> filter(fips %in%  c("25000", "09000", "23000", "33000", "50000", "44000"))
+
+state_vot$state_fips <- convert_fips_to_names(c("25", "09", "23", "33", "50", "44"), geo_header = "STATE")
+state_vot$county_fips <- NULL
+state_vot$fips <- NULL
+state_vot <- state_vot %>% rename_at('state_fips', ~'fips')
 
 
-#fips of 00000 = USA all
+state_vot <- bind_rows(us_vot_avg, state_vot)
 
+state_vot <- state_vot %>% rename_at('fips', ~'Geo')
+state_vot <- state_vot %>% rename_at('raw_value', ~'vot')
 ```
 
 #Registration Rate
 ```{r}
-eavs <- read_csv('ec data/2024_EAVS_Tidy.csv')
+eavs <- read_csv('ec data/2024eavs.csv') |> subset(select = c(FIPSCode,State_Abbr,A1a))
+#eavs <- convert_fips_to_names(c(eavs$FIPSCode), states = c(eavs$State_Abbr), geo_header = "COUNTY")
+eavs$FIPSCode <- as.numeric(eavs$FIPSCode)
 
-census <- read_csv('ec data/Census_Tidy.csv')
+eavs$FIPSCode <- str_pad(eavs$FIPSCode, 10, pad = "0")
 
-#Dr. C, I need to combine census and eavs df by fips - they are both at county level, but census has geoID and eavs is county fips with leading 0s. 
-#After that, I need to calculate registration rate from each county (eavs A1a = registrants, census S2901 value = estimated total eligible voters in the county; would need to divide A1a/S2901) and then aggregate averages by all (US avg), among NE states (NE avg), among MA (MA avg) and then separate out MA counties
+eavs <- eavs %>%
+              separate(FIPSCode, into = c("FIPS_code", "Subdiv"), sep = 5)
 
+eavs_c <- summarise(eavs, regs = sum(A1a), .by = FIPS_code)
+
+popn <- read_csv('ec data/LiteracyRates - County.csv') |> subset.data.frame(select = c(grpName,FIPS_code, POP, County), na.rm = TRUE) |> filter(grpName %in%  c('all')) 
+popn$grpName <- NULL 
+popn$FIPS_code <- str_pad(popn$FIPS_code, 5, pad = "0")
+
+rr <- merge(eavs_c, popn, by = "FIPS_code")
+
+rr$rr <- (rr$reg / rr$POP)
+rr <- rr %>% rename_at('FIPS_code', ~'Geo')
+rr <- rr %>%
+              separate(Geo, into = c("State", "County"), sep = 2, remove = FALSE)
+#eavs <- convert_fips_to_names(c(eavs$FIPSCode), states = c(eavs$State_Abbr), geo_header = "COUNTY")
+rr$rr <- as.numeric(rr$rr)
+
+ne_rr <- rr |> filter(State %in%  c("25", "09", "23", "33", "50", "44"))
+
+ne_rr <- summarise(ne_rr, rr_avg = mean(rr), .by = State)
+ne_rr$State <- convert_fips_to_names(c("25", "09", "23", "33", "50", "44"), geo_header = "STATE")
+ne_rr <- ne_rr %>% rename_at('State', ~'Geo')
+ne_rr <- ne_rr %>% rename_at('rr_avg', ~'rr')
+
+
+county_rr <- rr |> filter(State %in%  c("25")) |> filter(County %in%  c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"))
+county_rr$County <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
+county_rr$State <- NULL
+county_rr <- county_rr %>% rename_at('Geo', ~'FIPS_code')
+county_rr <- county_rr %>% rename_at('County', ~'Geo')
+county_rr$regs <- NULL
+county_rr$POP <- NULL
+county_rr$POP <- NULL
+county_rr$FIPS_code <- NULL
+
+
+scalar_rr <- data.frame(
+  Geo = c('United States'),
+  rr = c(mean(rr$rr, na.rm = TRUE))
+)
+
+state_rr <- bind_rows(scalar_rr, ne_rr)
 ```
 
 #Protest
 ```{r}
 #See protest.qmd file for protest data analysis and coding
+
+ma_pcount <- read_csv('ec data/ma_pcount.csv')
+ma_pcount$...1 <- NULL
+ma_pcount <- ma_pcount %>%
+              separate(fips_code, into = c("State", "Geo"), sep = 2)
+ma_pcount$Geo <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
+ma_pcount$State <- NULL
+
+
+
 ```
 
-# Figure 2
+#Volunteer Rate
 ```{r}
-#civic access
+vr <- read_csv('ec data/CivicIndex.csv')
+vr <- vr %>% rename_at('Volunteer rate (percent)', ~'vr') 
+vr <- vr|> subset(select = c(vr,FIPS,Abbr))
+
+state_vr <- data.frame(
+  Geo = c('United States'),
+  vr = c(mean(vr$vr, na.rm = TRUE)))
+
+ne_vr <- vr |> filter(Abbr %in%  c("MA","CT","ME","NH","VT","RI"))
+ne_vr$FIPS <- NULL
+
+ne_vr <- summarise(ne_vr, vr = mean(vr), .by = Abbr)
+ne_vr <- ne_vr %>% rename_at('Abbr', ~'Geo') 
+
+state_vr <- bind_rows(state_vr, ne_vr)
+
+
+```
+
+#Data Visualization
+```{r}
+#us_ce = state_vr, state_vot, state_rr barchart
+#county_ce = ma_pcount, county_vot, county_rr bubblechart
+
+us_ce <- merge(state_vr, state_rr, by = "Geo")
+us_ce <- merge(state_vot, us_ce, by = "Geo")
+
+us_ce <- summarise(us_ce, vr = mean(vr), vot = mean(vot), rr = mean(rr), .by = Geo)
+
+county_ce <- merge(ma_pcount, county_rr, by = "Geo")
+county_ce <- merge(county_ce, county_vot, by = "Geo")
+county_ce <- summarise(county_ce, protest = mean(protest), vot = mean(vot), rr = mean(rr), .by = Geo)
+
+
 
 
 
@@ -181,7 +282,6 @@ county_soc$state_fips <- NULL
 
 scalar_soc <- bind_rows(county_soc, ne_soc, us_soc_avg)
 
-scalar_soc$fips <- stringr::str_replace_all(scalar_soc$fips, "\\s+", "")
 scalar_soc <- scalar_soc %>% rename_at('raw_value', ~'Social Associations')
 
 
@@ -237,7 +337,6 @@ scalar_lvbb$Abbr <- NULL
 
 ```
 
-
 #Local News
 ```{r}
 scalar_ln <- read_sheet('https://docs.google.com/spreadsheets/d/1Xh72Rks4HVnRgbuBJMCQCfX1JgeOL9Cm8nFpEUDYRKc/edit?gid=0#gid=0')
@@ -246,26 +345,135 @@ scalar_ln <- read_sheet('https://docs.google.com/spreadsheets/d/1Xh72Rks4HVnRgbu
 
 ```
 
-#Visual
+#Fig. 2 Visual
 ```{r}
 civa <- scalar_ln |> inner_join((scalar_lr),by = join_by(Geo))
 civa <- civa |> inner_join((scalar_lvbb),by = join_by(Geo))
 civa <- civa |> inner_join((scalar_soc),by = join_by(Geo))
 
+civa <- civa %>% rename_at('Outlets', ~'Local News Outlets')
+civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
+civa <- civa %>% rename_at('bb', ~'Percent of households with broadband')
+civa <- civa %>% rename_at('lv', ~'Library visits per 10,000 residents')
+```
 
 
+## Dr. Cab's Code 
+```{r}
+## notes: missing CT? Number of news outlets is misleading as an indicator 
 
+## set global aesthetics
+library(janitor)
+library(tidyverse)
+library(sysfonts)
+library(showtext)
+library(ggh4x)
 
+# colors 
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
+
+## add fonts
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+# ggplot theme
+theme_soe <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      legend.position  = "bottom",
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+
+## prep data for visualizing
+civa_bar <- civa |> 
+  mutate(geography = case_when(
+    Geo %in%c("MA", "ME", "NH", "RI", "VT") ~  "USEPA", 
+    Geo %in%c("United States") ~ "United States", 
+    .default = "County")) |> 
+  pivot_longer(
+    cols = c(`Local News Outlets`:`Social Associations`),
+    names_to = "indicator",
+    values_to = "value") |>
+  mutate(Geo = str_remove(Geo, " County$")) |> 
+   mutate(geography = factor(geography, levels = c("County", "USEPA", "United States"))) |> 
+    arrange(geography, Geo) |> 
+   mutate(Geo = factor(Geo, levels = unique(Geo))) 
+
+    
+## plot 
+ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
+  geom_col() +
+  facet_wrap2(~ indicator, scales = "free_y", ncol = 3) +
+  facetted_pos_scales(
+    y = list(
+      indicator == "Library visits per 10,000 residents" ~
+        scale_y_continuous(breaks = c(50000, 100000, 150000),
+                           labels = scales::comma,
+                           expand = expansion(mult = c(0, 0.02))))) + 
+  scale_fill_manual(values = c("County" = "#608ED8",
+                               "USEPA" = "#EC940C",
+                               "United States" = "#737F2E")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(x = NULL, y = NULL, fill = "Geography") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(face = "bold")) 
+  
 ```
 
 # Figure 3
 ```{r}
-#inequities
+#inequities - county_ce ranking imposed on ej map
+
+county_ce <- within(county_ce, qprot <- as.integer(cut(protest, 4), quantile(protest, probs=0:4/4), include.lowest=TRUE))
+county_ce <- within(county_ce, qvot <- as.integer(cut(vot, 4), quantile(protest, probs=0:4/4), include.lowest=TRUE))
+county_ce <- within(county_ce, qrr <- as.integer(cut(vot, 4), quantile(protest, probs=0:4/4), include.lowest=TRUE))
+
+shp_ce <- county_ce %>%
+  rowwise() %>%
+  mutate(
+    mean = mean(c_across(starts_with("q")), na.rm = TRUE))
+shp_ce <- shp_ce |> subset(
+  select = c(Geo,mean))
+shp_ce <- shp_ce %>% rename_at('mean', ~'Quartile Avg')
+
+
+  
+civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
+
+
+
+
 ```
 
 # Figure 5
 ```{r}
 #load norfolk town, map w color by category and popn bubble
+
+
+
 ```
 
 
