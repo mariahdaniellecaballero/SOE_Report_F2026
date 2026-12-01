@@ -15,7 +15,8 @@ library(sysfonts)
 library(showtext)
 library(gt)
 library(webshot2)
-
+library(scales)
+library(terra)
 # colors 
 soe_colors <- c(
   red    = "#DD5A54",
@@ -54,7 +55,7 @@ theme_soe <- function(base_size = 12) {
 theme_set(theme_soe())
 ```
 
-## Read in Priority Natural Communities Core
+## Read in BioMap Core habitats
 Data accessed from [BioMap Feature Layer](https://wellesley.maps.arcgis.com/home/item.html?id=d5f44922e5e446b3a3bd0a32dd04a498#overview)
 ```{r}
 furl <- "https://arcgisserver.digital.mass.gov/arcgisserver/rest/services/AGOL/BioMap_CoreHabitatComponents/FeatureServer/1"
@@ -154,7 +155,7 @@ tree_map_df <- protected_by_owner |>
 
 ```
 
-## Treemap 
+## MA Treemap 
 
 This could probably made a bit prettier by formatting the legend.. 
 ```{r}
@@ -183,42 +184,95 @@ tree_map_df |>
   pivot_wider(names_from = "layer", values_from = "pct_of_biomap") |> 
   arrange(desc(forest)) |> 
   gt()
+
+```
+
+## Read in DCR Ecoregions
+Data accessed from [MA DCR Feature Layer](https://wellesley.maps.arcgis.com/home/item.html?id=bce82aad47394bf7a3add219f3c92297#overview)
+```{r}
+furl <- "https://wellesley.maps.arcgis.com/home/item.html?id=bce82aad47394bf7a3add219f3c92297"
+flayer <- arc_open(furl)
+
+layer <- get_layer(flayer, 0)
+ecoregions <- arc_select(layer)
+
+# set CRS to match biomap data 
+ecoregions <- ecoregions |> st_transform(st_crs(biomap)) |> st_make_valid() |> 
+  clean_names() |> select(econame)
+```
+
+# Calculate percent of Biomap Core Habitat per Ecoregion
+```{r}
+# total area
+total_bio_area <- biomap |>
+  mutate(area = st_area(geometry)) |>
+  pull(area) |>
+  sum()
+
+# prop area by ecoregion
+bio_by_eco <- st_intersection(biomap, ecoregions) |>
+  mutate(area = st_area(geometry)) |>
+  st_drop_geometry() |>
+  group_by(econame) |>
+  summarise(area = sum(area)) |>
+  mutate(perc_of_bio_area = (area / total_bio_area)*100)
+
+## data distribution 
+summary(bio_by_eco)
+## cut data 
+bio_by_eco <- bio_by_eco  |>
+  mutate(perc_bio_cat = cut(perc_of_bio_area,
+    breaks = c(1, 3.8, 6.6, 9.4, 23),
+    labels = c("1-3.8%", "3.8-6.6%", "6.6-9.5%", "9.5-23%")))
+
+bio_by_eco <- ecoregions |> left_join(bio_by_eco)
+
 ```
 
 ## Norfolk County Treemap
 
 ```{r}
-# 1. Fetch Norfolk County (FIPS 25021) via Census TIGERweb ArcGIS REST service
 county_url <- "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1"
 county_layer <- arc_open(county_url)
 
 norfolk <- arc_select(
   county_layer,
-  where = "STATE = '25' AND COUNTY = '021'"
+  where = "STATE = '25'"
 ) |>
-  st_transform(st_crs(biomap_diss)) |> # reproject from WGS84 to MassGIS NAD83 Mainland (EPSG:26986)
+  filter(NAME == "Norfolk" | COUNTY == "021") |>
+  st_transform(st_crs(biomap_diss)) |>
   st_make_valid()
 
-# 2. CLIPPING STEP: Clip both dissolved statewide layers to Norfolk County
+ma_land <- ecoregions |>
+  st_union() |>
+  st_make_valid()
+
+norfolk <- norfolk |>
+  st_transform(st_crs(bio_by_eco)) |>
+  st_make_valid() |>
+  st_intersection(ma_land) |>
+  st_make_valid()
+
+
 biomap_norfolk <- st_intersection(biomap_diss, norfolk) |>
   st_make_valid()
 
 protect_norfolk <- st_intersection(protect_diss, norfolk) |>
   st_make_valid()
 
-# 3. Recalculate Norfolk-specific BioMap denominator (in acres)
+
 biomap_denom_norfolk <- biomap_norfolk |>
   mutate(biomap_acres = as.numeric(st_area(geometry)) / 4046.856) |>
   st_drop_geometry() |>
   select(layer, biomap_acres)
 
-# 4. Intersect clipped BioMap and clipped Protected Lands
+
 protected_by_owner_norfolk <- st_intersection(biomap_norfolk, protect_norfolk) |>
   mutate(protected_acres = as.numeric(st_area(geometry)) / 4046.856) |>
   st_drop_geometry() |>
   select(layer, owner_type, protected_acres)
 
-# 5. Prepare Norfolk treemap dataframe
+
 tree_map_norfolk_df <- protected_by_owner_norfolk |>
   left_join(biomap_denom_norfolk, by = "layer") |>
   mutate(
@@ -233,7 +287,7 @@ tree_map_norfolk_df <- protected_by_owner_norfolk |>
     )
   )
 
-# 6. Plot Norfolk County Treemap
+
 tree_map_norfolk_df |>
   ggplot(aes(
     area = protected_acres,
@@ -267,57 +321,344 @@ tree_map_norfolk_df |>
 ```
 
 
-## Read in DCR Ecoregions
-Data accessed from [MA DCR Feature Layer](https://wellesley.maps.arcgis.com/home/item.html?id=bce82aad47394bf7a3add219f3c92297#overview)
+##ecoregions map
+
 ```{r}
-furl <- "https://wellesley.maps.arcgis.com/home/item.html?id=bce82aad47394bf7a3add219f3c92297"
-flayer <- arc_open(furl)
 
-layer <- get_layer(flayer, 0)
-ecoregions <- arc_select(layer)
+library(ggspatial)
 
-# set CRS to match biomap data 
-ecoregions <- ecoregions |> st_transform(st_crs(biomap_core_hab)) |> st_make_valid() |> 
-  clean_names() |> select(econame)
+p_ecoregions_map <- bio_by_eco |>
+  ggplot() +
+  geom_sf(
+    aes(fill = perc_bio_cat),
+    color = soe_colors["forest"], 
+    linewidth = 0.4
+  ) +
+  scale_fill_manual(
+    values = c("#DD5A54", "#EDBFB2", "#EC940C", "#608ED8"),
+    name = "Share of Statewide\nBioMap Core Habitat",
+    na.value = "grey90" 
+  ) +
+  
+  annotation_north_arrow(
+    location = "tr", 
+    which_north = "true",
+    pad_x = unit(0.25, "in"),
+    pad_y = unit(0.25, "in"),
+    height = unit(0.9, "cm"),
+    width = unit(1.5, "cm"),
+    style = north_arrow_fancy_orienteering(
+      fill = c(soe_colors["forest"], "white"),
+      line_col = soe_colors["forest"],
+      text_col = soe_colors["forest"],
+      text_family = "Manrope"
+    )
+  ) +
+  labs(
+    title = "BioMap Core Habitat Distribution by DCR Ecoregion",
+    subtitle = "Percentage of total statewide BioMap Core Habitat located within each ecoregion"
+  ) +
+
+  theme_void(base_size = 12, base_family = "Manrope") +
+  theme(
+    text = element_text(color = soe_colors["forest"]),
+    plot.title = element_text(
+      family = "Fraunces",
+      face = "bold",
+      size = rel(1.4),
+      margin = margin(b = 4)
+    ),
+    plot.subtitle = element_text(
+      family = "Manrope",
+      face = "italic",
+      size = rel(1.0),
+      margin = margin(b = 12)
+    ),
+    legend.position = c(0.18, 0.25), 
+    legend.title = element_text(
+      family = "Fraunces",
+      face = "bold",
+      size = rel(0.95)
+    ),
+    legend.text = element_text(
+      family = "Manrope",
+      size = rel(0.85)
+    ),
+    plot.margin = margin(15, 15, 15, 15)
+  )
+
+
+p_ecoregions_map
+
+#Save image
+
+ggsave(
+  filename = "biomap_ecoregions_map.png",
+  plot = p_ecoregions_map,
+  width = 9,
+  height = 6,
+  units = "in",
+  dpi = 300,
+  bg = "white" 
+)
+
+
+
 ```
 
-# Calculate percent of Biomap Core Habitat per Ecoregion
+##What % of biocore in MA vs norfolk
+
 ```{r}
-# total area
-total_bio_area <- biomap_core_hab |>
-  mutate(area = st_area(geometry)) |>
-  pull(area) |>
-  sum()
 
-# prop area by ecoregion
-bio_by_eco <- st_intersection(biomap_core_hab, ecoregions) |>
-  mutate(area = st_area(geometry)) |>
+# Base denominator areas (in square meters)
+ma_total_area      <- as.numeric(st_area(ma_land))
+norfolk_total_area <- as.numeric(st_area(norfolk))
+
+# 2. Calculate Total BioMap Coverage
+# Dissolve all BioMap features into one unified land area for Massachusetts
+biomap_ma_union <- biomap |>
+  st_intersection(ma_land) |> 
+  st_union() |>
+  st_make_valid()
+
+ma_any_biomap_pct <- (as.numeric(st_area(biomap_ma_union)) / ma_total_area) * 100
+
+# Clip unified BioMap to Norfolk County
+biomap_norfolk_union <- st_intersection(biomap_ma_union, norfolk) |>
+  st_make_valid()
+
+norfolk_any_biomap_pct <- (as.numeric(st_area(biomap_norfolk_union)) / norfolk_total_area) * 100
+
+total_row <- tibble(
+  layer_label = "Total Core Habitat (Any Category, Dissolved)",
+  ma_pct      = ma_any_biomap_pct,
+  norfolk_pct = norfolk_any_biomap_pct
+)
+
+# 3. Calculate Coverage Broken Down by BioMap Component
+# unioning geometries so internal overlaps
+# aren't double-counted, layers can still overlap with each other though
+layer_names <- c(
+  "forest"       = "Forest Core",
+  "wetland"      = "Wetland Core",
+  "rare_species" = "Rare Species Core",
+  "aqua_core"    = "Aquatic Core",
+  "pncc"         = "Priority Natural Communities",
+  "vernal_pool"  = "Vernal Pool Core"
+)
+
+component_breakdown <- biomap|>
+  group_by(layer) |>
+  summarise(geometry = st_union(geometry), .groups = "drop") |>
+  st_make_valid() |>
+  rowwise() |>
+  mutate(
+    # Clip to MA boundary and compute %
+    ma_geom = list(st_intersection(geometry, ma_land)),
+    ma_pct  = (as.numeric(st_area(ma_geom)) / ma_total_area) * 100,
+    
+    # Clip to Norfolk County and compute %
+    norfolk_geom = list(st_intersection(geometry, norfolk)),
+    norfolk_pct  = (as.numeric(st_area(norfolk_geom)) / norfolk_total_area) * 100
+  ) |>
+  ungroup() |>
   st_drop_geometry() |>
-  group_by(econame) |>
-  summarise(area = sum(area)) |>
-  mutate(perc_of_bio_area = (area / total_bio_area)*100)
+  select(layer, ma_pct, norfolk_pct) |>
+  mutate(layer_label = recode(layer, !!!layer_names)) |>
+  arrange(desc(ma_pct)) |>
+  select(layer_label, ma_pct, norfolk_pct)
 
-## data distribution 
-summary(bio_by_eco)
-## cut data 
-bio_by_eco <- bio_by_eco  |>
-  mutate(perc_bio_cat = cut(perc_of_bio_area,
-    breaks = c(1, 3.8, 6.6, 9.4, 23),
-    labels = c("1-3.8%", "3.8-6.6%", "6.6-9.5%", "9.5-23%")))
+# Combine overall dissolved row w individual component rows
+summary_df <- bind_rows(total_row, component_breakdown)
 
-bio_by_eco <- ecoregions |> left_join(bio_by_eco)
+#Data Table
+biomap_table <- summary_df |>
+  gt() |>
+  tab_header(
+    title = md("**BioMap Core Habitat Coverage**"),
+    subtitle = md("*Percentage of total land/water area covered across Massachusetts and Norfolk County*")
+  ) |>
+  cols_label(
+    layer_label = "BioMap Core Component",
+    ma_pct      = "Massachusetts (%)",
+    norfolk_pct = "Norfolk County (%)"
+  ) |>
+  fmt_number(
+    columns = c(ma_pct, norfolk_pct),
+    decimals = 2,
+    pattern = "{x}%"
+  ) |>
+  # Highlight the dissolved total row
+  tab_style(
+    style = list(
+      cell_fill(color = "#EBF2EE"),
+      cell_text(weight = "bold", color = soe_colors["forest"])
+    ),
+    locations = cells_body(rows = 1)
+  ) |>
+  # Apply theme
+  opt_table_font(font = list(google_font("Manrope"), default_fonts())) |>
+  tab_style(
+    style = cell_text(
+      font = list(google_font("Fraunces"), default_fonts()),
+      weight = "bold",
+      color = soe_colors["forest"]
+    ),
+    locations = cells_title(groups = "title")
+  ) |>
+  tab_options(
+    table.font.color = soe_colors["forest"],
+    table.border.top.color = soe_colors["forest"],
+    table.border.top.width = px(2),
+    table.border.bottom.color = soe_colors["forest"],
+    table.border.bottom.width = px(2),
+    column_labels.border.bottom.color = soe_colors["forest"],
+    column_labels.font.weight = "bold"
+  ) |>
+  tab_source_note(
+    source_note = "Note: Individual components overlap spatially and will sum to more than the dissolved total."
+  )
 
-## map
-bio_by_eco |>
-  ggplot() + 
-  geom_sf(aes(fill = perc_bio_cat)) +
-  scale_fill_manual(values = c(c("#DD5A54", "#EDBFB2", "#EC940C", "#608ED8")))
-  
+biomap_table
+
+
 ```
 Note-- can likely afford to add correct font, remove background, and add legend 
 and north arrow. 
 
+## Total % of BioMap Core Habitat Protected: Massachusetts vs. Norfolk County 
+
+```{r}
+
+protect_ma_union <- protect_diss |>
+  st_intersection(ma_land) |>
+  st_union() |>
+  st_make_valid()
+
+protect_norfolk_union <- st_intersection(protect_ma_union, norfolk) |>
+  st_make_valid()
+
+ma_total_bio_area      <- as.numeric(st_area(biomap_ma_union))
+ma_prot_bio_area       <- as.numeric(st_area(st_intersection(biomap_ma_union, protect_ma_union)))
+ma_pct_bio_protected   <- (ma_prot_bio_area / ma_total_bio_area) * 100
+
+norfolk_total_bio_area    <- as.numeric(st_area(biomap_norfolk_union))
+norfolk_prot_bio_area     <- as.numeric(st_area(st_intersection(biomap_norfolk_union, protect_norfolk_union)))
+norfolk_pct_bio_protected <- (norfolk_prot_bio_area / norfolk_total_bio_area) * 100
+
+overall_protected_row <- tibble(
+  layer_label         = "Total Core Habitat (Any Category, Dissolved)",
+  ma_total_acres      = ma_total_bio_area / 4046.856,
+  ma_protected_pct    = ma_pct_bio_protected,
+  norfolk_total_acres = norfolk_total_bio_area / 4046.856,
+  norfolk_protected_pct = norfolk_pct_bio_protected
+)
+
+
+layer_names <- c(
+  "forest"       = "Forest Core",
+  "wetland"      = "Wetland Core",
+  "rare_species" = "Rare Species Core",
+  "aqua_core"    = "Aquatic Core",
+  "pncc"         = "Priority Natural Communities",
+  "vernal_pool"  = "Vernal Pool Core"
+)
+
+component_protected_df <- biomap_diss |>
+  rowwise() |>
+  mutate(
+
+    ma_lyr_geom       = list(st_intersection(geometry, ma_land)),
+    ma_lyr_area       = as.numeric(st_area(ma_lyr_geom)),
+    ma_lyr_prot_area  = as.numeric(st_area(st_intersection(ma_lyr_geom, protect_ma_union))),
+    ma_protected_pct  = (ma_lyr_prot_area / ma_lyr_area) * 100,
+    ma_total_acres    = ma_lyr_area / 4046.856,
+
+    nf_lyr_geom           = list(st_intersection(geometry, norfolk)),
+    nf_lyr_area           = as.numeric(st_area(nf_lyr_geom)),
+    nf_lyr_prot_area      = as.numeric(st_area(st_intersection(nf_lyr_geom, protect_norfolk_union))),
+    norfolk_protected_pct = (nf_lyr_prot_area / nf_lyr_area) * 100,
+    norfolk_total_acres   = nf_lyr_area / 4046.856
+  ) |>
+  ungroup() |>
+  st_drop_geometry() |>
+  mutate(layer_label = recode(layer, !!!layer_names)) |>
+  arrange(desc(ma_protected_pct)) |>
+  select(
+    layer_label,
+    ma_total_acres,
+    ma_protected_pct,
+    norfolk_total_acres,
+    norfolk_protected_pct
+  )
+
+protected_summary_df <- bind_rows(overall_protected_row, component_protected_df)
+
+
+gt_protected_summary <- protected_summary_df |>
+  gt() |>
+  tab_header(
+    title = md("**Protected Share of BioMap Core Habitat**"),
+    subtitle = md("*Percentage of total BioMap Core Habitat area overlapping protected open space in Massachusetts vs. Norfolk County*")
+  ) |>
+  tab_spanner(
+    label = "Massachusetts",
+    columns = c(ma_total_acres, ma_protected_pct)
+  ) |>
+  tab_spanner(
+    label = "Norfolk County",
+    columns = c(norfolk_total_acres, norfolk_protected_pct)
+  ) |>
+  cols_label(
+    layer_label           = "BioMap Core Component",
+    ma_total_acres        = "Total BioMap (Acres)",
+    ma_protected_pct      = "Protected (%)",
+    norfolk_total_acres   = "Total BioMap (Acres)",
+    norfolk_protected_pct = "Protected (%)"
+  ) |>
+  fmt_number(
+    columns = c(ma_total_acres, norfolk_total_acres),
+    decimals = 0
+  ) |>
+  fmt_number(
+    columns = c(ma_protected_pct, norfolk_protected_pct),
+    decimals = 2,
+    pattern = "{x}%"
+  ) |>
+  tab_style(
+    style = list(
+      cell_fill(color = "#EBF2EE"),
+      cell_text(weight = "bold", color = soe_colors["forest"])
+    ),
+    locations = cells_body(rows = 1)
+  ) |>
+  opt_table_font(font = list(google_font("Manrope"), default_fonts())) |>
+  tab_style(
+    style = cell_text(
+      font = list(google_font("Fraunces"), default_fonts()),
+      weight = "bold",
+      color = soe_colors["forest"]
+    ),
+    locations = cells_title(groups = "title")
+  ) |>
+  tab_options(
+    table.font.color = soe_colors["forest"],
+    table.border.top.color = soe_colors["forest"],
+    table.border.top.width = px(2),
+    table.border.bottom.color = soe_colors["forest"],
+    table.border.bottom.width = px(2),
+    column_labels.border.bottom.color = soe_colors["forest"],
+    column_labels.font.weight = "bold"
+  ) |>
+  tab_source_note(
+    source_note = "Note: Protected lands and BioMap footprints are dissolved prior to intersection to prevent double-counting overlapping designations."
+  )
+
+gt_protected_summary
+```
+
 ##saving images
+
 ```{r}
 
 p_treemap_state <- tree_map_df |>
@@ -349,7 +690,8 @@ gt_table_state <- tree_map_df |>
   arrange(desc(forest)) |>
   gt()
 
-# Save Statewide Outputs (300 DPI matches your showtext_opts(dpi = 300))
+# Save output
+
 ggsave(
   filename = "biomap_treemap_statewide.png",
   plot = p_treemap_state,
@@ -363,12 +705,11 @@ ggsave(
 gtsave(
   data = gt_table_state,
   filename = "biomap_table_statewide.png",
-  zoom = 3 # increases pixel density (~300 DPI equivalent) for sharp text
+  zoom = 3
 )
 
-# ---------------------------------------------------------
-# 2. NORFOLK COUNTY TREEMAP & TABLE
-# ---------------------------------------------------------
+#treemap table
+
 p_treemap_norfolk <- tree_map_norfolk_df |>
   ggplot(aes(
     area = protected_acres,
@@ -416,4 +757,330 @@ gtsave(
 )
 
 
+```
+
+
+##combined table
+
+```{r}
+# Define an order for the 6 habitat layers
+layer_order <- c("pncc", "aqua_core", "wetland", "rare_species", "forest", "vernal_pool")
+
+# Reshape w State and Norfolk columns
+combined_comparison_df <- tree_map_df |>
+  select(owner_type, layer, state_pct = pct_of_biomap) |>
+  full_join(
+    tree_map_norfolk_df |>
+      select(owner_type, layer, norfolk_pct = pct_of_biomap),
+    by = c("owner_type", "layer")
+  ) |>
+  mutate(
+    layer = factor(layer, levels = layer_order),
+    state_pct = replace_na(state_pct, 0),
+    norfolk_pct = replace_na(norfolk_pct, 0)
+  ) |>
+  arrange(layer) |>
+  pivot_wider(
+    names_from = layer,
+    values_from = c(state_pct, norfolk_pct),
+    names_glue = "{.value}__{layer}"
+  ) |>
+  select(
+    owner_type,
+    all_of(paste0("state_pct__", layer_order)),
+    all_of(paste0("norfolk_pct__", layer_order))
+  ) |>
+  arrange(desc(state_pct__forest))
+
+# Build the table
+gt_combined_comparison <- combined_comparison_df |>
+  gt(rowname_col = "owner_type") |>
+  tab_header(
+    title = md("**Protected BioMap Core Habitat: Massachusetts vs. Norfolk County**"),
+    subtitle = md("Percentage of each BioMap Core Habitat protected by owner type (<span style='color:#DD5A54; font-weight:bold;'>highlighted in red</span> where difference exceeds 10 percentage points)")
+  ) |>
+  tab_spanner(
+    label = "Massachusetts (Statewide %)",
+    columns = all_of(paste0("state_pct__", layer_order))
+  ) |>
+  tab_spanner(
+    label = "Norfolk County (%)",
+    columns = all_of(paste0("norfolk_pct__", layer_order))
+  ) |>
+  cols_label(
+    ends_with("__pncc") ~ "PNCC",
+    ends_with("__aqua_core") ~ "Aquatic",
+    ends_with("__wetland") ~ "Wetland",
+    ends_with("__rare_species") ~ "Rare Species",
+    ends_with("__forest") ~ "Forest",
+    ends_with("__vernal_pool") ~ "Vernal Pool"
+  ) |>
+  fmt_number(
+    columns = -owner_type,
+    decimals = 3
+  ) |>
+  tab_style(
+    style = cell_fill(color = "#F7F9F7"),
+    locations = cells_body(columns = starts_with("norfolk_pct__"))
+  ) |>
+  # Align vertical borders & dividing Owner Type | State | Norfolk
+  tab_style(
+    style = cell_borders(
+      sides = "left",
+      color = soe_colors["forest"],
+      weight = px(2.5)
+    ),
+    locations = list(
+      cells_body(columns = c("state_pct__pncc", "norfolk_pct__pncc")),
+      cells_column_labels(columns = c("state_pct__pncc", "norfolk_pct__pncc")),
+      cells_column_spanners(spanners = c(
+        "Massachusetts (Statewide %)",
+        "Norfolk County (%)"
+      ))
+    )
+  ) |>
+  # Match theme
+  opt_table_font(font = list(google_font("Manrope"), "sans-serif")) |>
+  tab_style(
+    style = cell_text(
+      font = google_font("Fraunces"),
+      weight = "bold",
+      color = soe_colors["forest"]
+    ),
+    locations = list(cells_title(groups = "title"), cells_column_spanners())
+  ) |>
+  tab_options(
+    table.font.size = px(11),
+    heading.align = "left",
+    column_labels.font.weight = "bold",
+    table.border.top.color = soe_colors["forest"],
+    table.border.bottom.color = soe_colors["forest"],
+    stub.border.width = px(0)
+  )
+
+# Highlight both State and Norfolk cells in #DD5A54 where Norfolk - State > 10
+
+for (lyr in layer_order) {
+  state_col <- paste0("state_pct__", lyr)
+  norfolk_col <- paste0("norfolk_pct__", lyr)
+
+  gt_combined_comparison <- gt_combined_comparison |>
+    tab_style(
+      style = cell_text(
+        color = "#DD5A54",
+        weight = "bold"
+      ),
+      locations = cells_body(
+        columns = all_of(c(state_col, norfolk_col)),
+        rows = abs(.data[[norfolk_col]] - .data[[state_col]]) > 10
+      )
+    )
+}
+
+# Display table
+
+gt_combined_comparison
+
+# Save
+
+gtsave(
+  data = gt_combined_comparison,
+  filename = "biomap_comparison_table_state_vs_norfolk.png",
+  zoom = 3,
+  vwidth = 1500
+)
+
+
+```
+
+## New Housing Consumption per Square Mile ("Development Pressure", 2016–2025)
+
+```{r}
+
+# Get official land area (AREALAND) for all New England counties --------
+# New England state FIPS: CT (09), ME (23), MA (25), NH (33), RI (44), VT (50)
+
+ne_fips <- c("09", "23", "25", "33", "44", "50")
+
+county_url <- "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1"
+county_layer <- arc_open(county_url)
+
+ne_land_area <- arc_select(
+  county_layer,
+  where = "STATE IN ('09', '23', '25', '33', '44', '50')"
+) |>
+  st_drop_geometry() |>
+  clean_names() |>
+  transmute(
+    state_fips  = state,
+    county_fips = county,
+# Convert square meters to square miles (1 sq mi = 2,589,988.11 sq m)
+    land_sq_mi  = as.numeric(arealand) / 2589988.11
+  )
+
+# Download Census Building Permits Survey (2016–2025) --
+years <- 2016:2025
+
+read_bps_year <- function(yr) {
+# Annual file is coYYYYa.txt; fallback to December YTD file coYY12y.txt if needed
+  
+  yr_short <- substr(as.character(yr), 3, 4)
+  candidates <- c(
+    sprintf("https://www2.census.gov/econ/bps/County/co%da.txt", yr),
+    sprintf("https://www2.census.gov/econ/bps/County/co%s12y.txt", yr_short)
+  )
+
+  for (u in candidates) {
+    res <- tryCatch({
+      read_csv(u, skip = 2, col_names = FALSE, show_col_types = FALSE)
+    }, error = function(e) NULL)
+
+    if (!is.null(res) && nrow(res) > 0) {
+      return(
+        res |>
+          transmute(
+            year        = yr,
+            state_fips  = str_pad(as.character(X2), 2, pad = "0"),
+            county_fips = str_pad(as.character(X3), 3, pad = "0"),
+            units_1     = as.numeric(X8),
+            units_2     = as.numeric(X11),
+            units_3_4   = as.numeric(X14),
+            units_5plus = as.numeric(X17)
+          ) |>
+          filter(state_fips %in% ne_fips)
+      )
+    }
+  }
+  stop("Could not download BPS file for year: ", yr)
+}
+
+bps_ne_10yr <- map_dfr(years, read_bps_year) |>
+  mutate(
+    units_mf    = units_2 + units_3_4 + units_5plus,
+    units_total = units_1 + units_mf
+  )
+
+# Aggregate into Norfolk County vs. Rest of MA vs. New England states
+state_lookup <- c(
+  "09" = "Connecticut",
+  "23" = "Maine",
+  "33" = "New Hampshire",
+  "44" = "Rhode Island",
+  "50" = "Vermont"
+)
+
+dev_pressure_df <- ne_land_area |>
+  left_join(
+    bps_ne_10yr |>
+      group_by(state_fips, county_fips) |>
+      summarise(
+        units_1     = sum(units_1, na.rm = TRUE),
+        units_mf    = sum(units_mf, na.rm = TRUE),
+        units_total = sum(units_total, na.rm = TRUE),
+        .groups     = "drop"
+      ),
+    by = c("state_fips", "county_fips")
+  ) |>
+  mutate(
+    region_group = case_when(
+      state_fips == "25" & county_fips == "021" ~ "Norfolk County, MA",
+      state_fips == "25"                        ~ "Massachusetts",
+      TRUE                                      ~ recode(state_fips, !!!state_lookup)
+    )
+  ) |>
+  group_by(region_group) |>
+  summarise(
+    land_sq_mi     = sum(land_sq_mi, na.rm = TRUE),
+    units_1        = sum(units_1, na.rm = TRUE),
+    units_mf       = sum(units_mf, na.rm = TRUE),
+    units_total    = sum(units_total, na.rm = TRUE),
+    sf_per_sq_mi   = units_1 / land_sq_mi,
+    mf_per_sq_mi   = units_mf / land_sq_mi,
+    tot_per_sq_mi  = units_total / land_sq_mi,
+    .groups        = "drop"
+  )
+
+# Reshape for stacked bar (Single-Family vs. Multifamily per sq mi)
+plot_df <- dev_pressure_df |>
+  pivot_longer(
+    cols = c(sf_per_sq_mi, mf_per_sq_mi),
+    names_to = "structure_type",
+    values_to = "units_per_sq_mi"
+  ) |>
+  mutate(
+    structure_type = recode(
+      structure_type,
+      "sf_per_sq_mi" = "Single-Family (1-Unit)",
+      "mf_per_sq_mi" = "Multifamily (2+ Units)"
+    ),
+    structure_type = factor(
+      structure_type,
+      levels = c("Multifamily (2+ Units)", "Single-Family (1-Unit)")
+    ),
+    region_group = fct_reorder(region_group, tot_per_sq_mi)
+  )
+
+totals_label_df <- dev_pressure_df |>
+  mutate(
+    region_group = factor(region_group, levels = levels(plot_df$region_group)),
+    label_txt = sprintf("%.1f units/sq mi (%s total)", tot_per_sq_mi, comma(units_total))
+  )
+
+# Plot using theme_soe() and soe_colors 
+
+p_dev_pressure <- plot_df |>
+  ggplot(aes(x = units_per_sq_mi, y = region_group, fill = structure_type)) +
+  geom_col(width = 0.62, alpha = 0.92) +
+  geom_text(
+    data = totals_label_df,
+    aes(x = tot_per_sq_mi, y = region_group, label = label_txt),
+    inherit.aes = FALSE,
+    hjust = -0.06,
+    family = "Manrope",
+    color = soe_colors["forest"],
+    size = 3.5
+  ) +
+  scale_fill_manual(
+    values = c(
+      "Single-Family (1-Unit)" = unname(soe_colors["red"]),
+      "Multifamily (2+ Units)" = unname(soe_colors["blue"])
+    ),
+    name = "Structure Type"
+  ) +
+  scale_x_continuous(
+    labels = label_comma(),
+    expand = expansion(mult = c(0, 0.34))
+  ) +
+  labs(
+    title    = "Housing Development Pressure by Land Area (2016–2025)",
+    subtitle = "Cumulative new housing units permitted per square mile of land area across New England",
+    x        = "New Housing Units Permitted per Square Mile (10-Year Total)",
+    y        = NULL,
+    caption  = "Source: U.S. Census Bureau Building Permits Survey (Annual County Files, 2016–2025) & TIGER/Line Land Area"
+  ) +
+  theme(
+    panel.grid.major.y = element_blank(),
+    panel.border       = element_blank(),
+    axis.line.x        = element_line(color ="black", linewidth = 0.5),
+    axis.text.y        = element_text(
+      size  = rel(0.98)
+    ),
+    legend.position    = "top",
+    legend.justification = "left",
+    legend.title       = element_text(face = "bold", size = rel(0.9)),
+    plot.caption       = element_text(size = rel(0.8), color = "grey40", margin = margin(t = 10))
+  )
+
+p_dev_pressure
+
+# Save high-resolution PNG
+ggsave(
+  filename = "ne_housing_dev_pressure_per_sqmi.png",
+  plot = p_dev_pressure,
+  width = 9.5,
+  height = 5.5,
+  units = "in",
+  dpi = 300,
+  bg = "white"
+) 
 ```
