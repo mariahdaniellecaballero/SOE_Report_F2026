@@ -25,6 +25,7 @@ install.packages('crsuggest')
 install.packages('biscale')
 install.packages('RColorBrewer')
 install.packages('cowplot')
+install.packages('ggtext')
 ```
 
 ```{r}
@@ -46,25 +47,61 @@ library(crsuggest)
 library(biscale)
 library(RColorBrewer)
 library(cowplot)
+library(ggtext)
 ```
 
 ## Github
 ```{r}
-library(usethis)
-usethis::use_git_config(
-  user.name  = "eh108-choropleth",
-  user.email = "eh108@wellesley.edu")
-
-usethis::create_github_token()
-
-install.packages("gitcreds")
-gitcreds::gitcreds_set()
 
 devtools::install_github("countyhealthrankings/countyhealthR")
 
 ```
+##Set Global Aesthetics (Dr. Cab's code)
+```{r}
+library(janitor)
+library(tidyverse)
+library(sysfonts)
+library(showtext)
+library(ggh4x)
 
+# colors 
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
 
+## add fonts
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+# ggplot theme
+theme_soe <- function(base_size = 10) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      legend.position  = "bottom",
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+```
 
 ## Figure 1
 ##Data Tidying Figure 1
@@ -92,12 +129,8 @@ ne_vot <- get_chrr_measure_data(
 ) |> filter(state_fips %in%  c("25", "09", "23", "33", "50", "44")
             )|> subset(select = -c(numerator,denominator,ci_low,ci_high))
 
-county_vot <- get_chrr_measure_data(
-  geography = "county",
-  measure = 177,
-  release_year = 2024
-) |> filter(state_fips == "25") |> subset(
-  select = -c(numerator,denominator,ci_low,ci_high))
+county_vot <- us_vot
+county_vot <- county_vot |> filter(state_fips == "25") 
 
 ne_vot$fips <- paste(ne_vot$state_fips,ne_vot$county_fips)
 county_vot$fips <- paste(county_vot$state_fips,county_vot$county_fips)
@@ -108,7 +141,6 @@ scalar_vot$fips <- stringr::str_replace_all(scalar_vot$fips, "\\s+", "")
 
 scalar_vot <- bind_rows(scalar_vot, us_vot_avg)
 
-county_vot <- scalar_vot |> filter(county_fips %in%  c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"))
 county_vot$fips <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
 county_vot$state_fips <- NULL
 county_vot$county_fips <- NULL
@@ -132,10 +164,11 @@ state_vot <- state_vot %>% rename_at('raw_value', ~'vot')
 #Registration Rate
 ```{r}
 eavs <- read_csv('ec data/2024eavs.csv') |> subset(select = c(FIPSCode,State_Abbr,A1a))
-#eavs <- convert_fips_to_names(c(eavs$FIPSCode), states = c(eavs$State_Abbr), geo_header = "COUNTY")
-eavs$FIPSCode <- as.numeric(eavs$FIPSCode)
+#eavs <- convert_fips_to_names(c(eavsFIPSCode),states=c(eavsState_Abbr), geo_header = "COUNTY")
 
-eavs$FIPSCode <- str_pad(eavs$FIPSCode, 10, pad = "0")
+eavs$FIPSCode<-as.numeric(eavs$FIPSCode)
+
+eavs$FIPSCode<-str_pad(eavs$FIPSCode, 10, pad = "0")
 
 eavs <- eavs %>%
               separate(FIPSCode, into = c("FIPS_code", "Subdiv"), sep = 5)
@@ -144,16 +177,18 @@ eavs_c <- summarise(eavs, regs = sum(A1a), .by = FIPS_code)
 
 popn <- read_csv('ec data/LiteracyRates - County.csv') |> subset.data.frame(select = c(grpName,FIPS_code, POP, County), na.rm = TRUE) |> filter(grpName %in%  c('all')) 
 popn$grpName <- NULL 
-popn$FIPS_code <- str_pad(popn$FIPS_code, 5, pad = "0")
+popn$FIPS_code<-str_pad(popn$FIPS_code, 5, pad = "0")
 
-rr <- merge(eavs_c, popn, by = "FIPS_code")
+rr <- popn
 
-rr$rr <- (rr$reg / rr$POP)
+rr <- merge(eavs_c, rr, by = "FIPS_code")
+
+rr$rr<-(rr$reg / rr$POP)
 rr <- rr %>% rename_at('FIPS_code', ~'Geo')
 rr <- rr %>%
               separate(Geo, into = c("State", "County"), sep = 2, remove = FALSE)
-#eavs <- convert_fips_to_names(c(eavs$FIPSCode), states = c(eavs$State_Abbr), geo_header = "COUNTY")
-rr$rr <- as.numeric(rr$rr)
+#eavs <- convert_fips_to_names(c(eavsFIPSCode),states=c(eavsState_Abbr), geo_header = "COUNTY")
+rr$rr<-as.numeric(rr$rr)
 
 ne_rr <- rr |> filter(State %in%  c("25", "09", "23", "33", "50", "44"))
 
@@ -218,7 +253,7 @@ state_vr <- bind_rows(state_vr, ne_vr)
 
 ```
 
-#Data Visualization
+#Data Visualization Fig. 1
 ```{r}
 #us_ce = state_vr, state_vot, state_rr barchart
 #county_ce = ma_pcount, county_vot, county_rr bubblechart
@@ -232,14 +267,73 @@ county_ce <- merge(ma_pcount, county_rr, by = "Geo")
 county_ce <- merge(county_ce, county_vot, by = "Geo")
 county_ce <- summarise(county_ce, protest = mean(protest), vot = mean(vot), rr = mean(rr), .by = Geo)
 
+barcty_ce <- merge(county_rr, county_vot, by = "Geo")
+
+#formatting decimals to percentages
+us_ce$rr <- us_ce$rr * 100
+us_ce$vot <- us_ce$vot * 100
 
 
+us_ce <- us_ce |> 
+  pivot_longer(
+    cols = c(vr:rr),
+    names_to = "indic",
+    values_to = "Percentage") 
+us_ce <- us_ce %>%
+    mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
+
+```
+
+
+#States Graph
+```{r}
+us_ce <- us_ce %>%
+  mutate(Geo = fct_relevel(Geo, 
+            "U.S.", "MA", "CT", 
+            "RI", "ME", "VT", 
+            "NH"))
+
+  ggplot(us_ce, aes(x = Geo, y = Percentage, fill = indic)) + 
+  geom_bar(stat = 'identity', position = 'dodge') +
+  scale_fill_manual(values = c("#608ED8", "#EC940C", "#737F2E"), name = "Engagement Measure", labels = c("Voter Registration Rate", "Voter Turnout", "Volunteer Rate"))+
+  labs(x = "Geography", y = "Percentage of Population") +
+    theme(text = element_text(size = 9), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(size = 7, face = "bold"), axis.title.y = element_text(size = 8))
+  
+  theme(text = element_text(size = 20),
+        axis.text.x = element_text(angle = 90, hjust = 1)) 
+```
+
+#County Graph
+```{r}
+barcty_ce <- barcty_ce |> 
+  pivot_longer(
+    cols = c(rr:vot),
+    names_to = "indic",
+    values_to = "Percentage") 
+
+barcty_ce$Geo <- stringr::str_replace_all(barcty_ce$Geo, "County", "")
+barcty_ce$Percentage <- barcty_ce$Percentage * 100
+
+barcty_ce %>%
+  mutate(Geo = fct_reorder(Geo, Percentage, .fun='median'))
+
+ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) + 
+  geom_bar(stat = 'identity', position = 'dodge') +
+  scale_fill_manual(values = c("#608ED8", "#EC940C"), name = "Engagement Measure", labels = c("Voter Registration Rate", "Voter Turnout"))+
+  labs(x = "Geography", y = "Percentage of Population") +
+    theme(text = element_text(size = 9), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(size = 7, face = "bold"), axis.title.y = element_text(size = 7), axis.text.x = element_text(size = 5, angle = 90, hjust = 1))
+
+
+```
+#Choropleth
+```{r}
+nce_sf <- read_sf("ec data/counties/COUNTIESSURVEY_POLYM_GENCOAST.shp") 
 
 
 ```
 
-#Data Tidying Figure 2
 
+##Figure 2
 #Social Associations
 ```{r}
 
@@ -362,51 +456,6 @@ civa <- civa %>% rename_at('lv', ~'Library visits per 10,000 residents')
 ```{r}
 ## notes: missing CT? Number of news outlets is misleading as an indicator 
 
-## set global aesthetics
-library(janitor)
-library(tidyverse)
-library(sysfonts)
-library(showtext)
-library(ggh4x)
-
-# colors 
-soe_colors <- c(
-  red    = "#DD5A54",
-  blush  = "#EDBFB2",
-  orange = "#EC940C",
-  blue   = "#608ED8",
-  olive  = "#737F2E",
-  forest = "#283523"
-)
-soe_palette <- unname(soe_colors)
-
-## add fonts
-font_add_google("Fraunces", "Fraunces")
-font_add_google("Manrope", "Manrope")
-showtext_auto()
-showtext_opts(dpi = 300)
-
-# ggplot theme
-theme_soe <- function(base_size = 12) {
-  theme_minimal(base_size = base_size, base_family = "Manrope") +
-    theme(
-      text             = element_text(color = soe_colors["forest"]),
-      plot.title       = element_text(family = "Fraunces", face = "bold",
-                                      size = rel(1.4)),
-      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
-      axis.title       = element_text(face = "bold"),
-      legend.position  = "bottom",
-      panel.grid.minor = element_blank(),
-      panel.border     = element_rect(color = soe_colors["forest"],
-                                      fill = NA, linewidth = 0.6),
-      strip.background = element_rect(color = soe_colors["forest"],
-                                      fill = NA, linewidth = 0.6),
-      strip.text       = element_text(family = "Fraunces", face = "bold",
-                                      color = soe_colors["forest"])
-    )
-}
-theme_set(theme_soe())
-
 ## prep data for visualizing
 civa_bar <- civa |> 
   mutate(geography = case_when(
@@ -443,7 +492,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
   
 ```
 
-# Figure 3
+## Figure 3
 ```{r}
 #inequities - county_ce ranking imposed on ej map
 
@@ -463,16 +512,13 @@ shp_ce <- shp_ce %>% rename_at('mean', ~'Quartile Avg')
   
 civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
 
-
-
-
 ```
 
-# Figure 5
+## Figure 5
 ```{r}
 #load norfolk town, map w color by category and popn bubble
 
-norfolk_sf <- read_sf("townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
+norfolk_sf <- read_sf("ec data / townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
   subset.data.frame(select = -c(
     POP1960, POP1970, POP1980, POP1990, POP2000, POP2010, POPCH10_20))
 
