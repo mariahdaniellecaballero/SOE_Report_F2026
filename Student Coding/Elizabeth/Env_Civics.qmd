@@ -522,7 +522,7 @@ civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
 ```{r}
 #load norfolk town, map w color by category and popn bubble
 
-norfolk_sf <- read_sf("ec data / townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
+norfolk_sf <- read_sf("ec data/townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
   subset.data.frame(select = -c(
     POP1960, POP1970, POP1980, POP1990, POP2000, POP2010, POPCH10_20))
 
