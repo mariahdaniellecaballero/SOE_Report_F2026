@@ -329,6 +329,10 @@ ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) +
 ```{r}
 nce_sf <- read_sf("ec data/counties/COUNTIESSURVEY_POLYM_GENCOAST.shp") 
 
+nce_sf <- merge(nce_sf, cty_latlon, by = "FIPS_STCO")
+nce_sf <- nce_sf %>% rename_at('INTPTLAT', ~'lat')
+nce_sf <- nce_sf %>% rename_at('INTPTLON', ~'lon')
+nce_sf <- nce_sf |> subset(select = c(COUNTY,NAMELSAD,INTPTLAT,INTPTLON))
 
 ```
 
