@@ -362,6 +362,16 @@ nce_sf <- nce_sf %>% rename_at('NAMELSAD', ~'Geo')
 
 nce_sf <- merge(nce_sf, county_ce, by = "Geo")
 
+ce_bivar <- bi_class(nce_sf,
+  x = vot, y = rr,
+  style = "fisher", dim = 3)
+
+ce_cty_map <- ggplot() +
+  geom_sf(
+    data = nce_sf, aes(fill = bi_class),
+    color = "white", size = 0.1, show.legend = FALSE) +
+  bi_scale_fill(pal = soe_palette, dim = 3) +
+  bi_theme()
 
 ggplot() +
   geom_sf(data = nce_sf, fill = "grey", alpha = 0.3) +
@@ -557,14 +567,21 @@ ej <- ej %>% rename_at('City/town', ~'TOWN')
 ej <- ej %>% rename_at('Number of EJ Criteria met by at least one Block Group', ~'ejcrit')
 
 ej <- ej |> subset.data.frame(select = c(TOWN, ejcrit))
+ej <- mutate_all(ej, .funs=toupper)
+ej <- ej |> st_drop_geometry(ej)
 
 twn_cty <- read_sf("ec data/townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
   subset.data.frame(select = -c(
     POP1960, POP1970, POP1980, POP1990, POP2000, POP2010, POPCH10_20)) |> subset.data.frame(select = c(TOWN, COUNTY, geometry))
+twn_cty <- twn_cty |> st_drop_geometry(twn_cty)
 
 
+ej <- merge(ej, twn_cty, by = 'TOWN')
+ej$TOWN <- NULL
+library(dplyr)
 
-
+ej = ej %>% group_by(COUNTY, ejcrit) %>%
+                   summarise(ejc = sum(ejcrit))
 ```
 
 
@@ -586,8 +603,34 @@ shp_ce <- shp_ce %>% rename_at('mean', ~'Quartile Avg')
 
 shp_ce <- merge(nce_sf, shp_ce, by = 'Geo')
 
+#shp_ce <- merge(shp_ce, 'ej categories', by 'x')
 
-civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
+ej_bivar <- bi_class(shp_ce,
+  x = 'Quartile Avg', y = 'ej cat',
+  style = "fisher", dim = 3)
+
+custom_pal3 <- c(
+  "1-1" = "#E6E4D9", # low x, low y
+  "2-1" = "#F1BC7D",
+  "3-1" = "#EC940C", # high x, low y
+  "1-2" = "#DEA3B8",
+  "2-2" = "#DF7F65", # medium x, medium y
+  "3-2" = "#D45C02",
+  "1-3" = "#CE5D97", # low x, high y
+  "2-3" = "#C83A4E",
+  "3-3" = "#B90000" # high x, high y
+)
+
+ej_map <- ggplot() +
+  geom_sf(
+    data = ej_bivar, aes(fill = bi_class),
+    color = "white", size = 0.1, show.legend = TRUE) +
+  bi_scale_fill(pal = custom_pal3, dim = 3) +
+  bi_theme()
+
+
+
+
 
 ```
 
