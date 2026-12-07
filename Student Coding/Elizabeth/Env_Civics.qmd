@@ -101,6 +101,33 @@ theme_soe <- function(base_size = 10) {
     )
 }
 theme_set(theme_soe())
+
+#bivar
+
+votrr_pal <- c(
+  "1-1" = "#E6E4D9", # low x, low y
+  "2-1" = "#F1BC7D",
+  "3-1" = "#EC940C", # high x, low y
+  "1-2" = "#AAB8D9",
+  "2-2" = "#BF9081", # medium x, medium y
+  "3-2" = "#BC6929",
+  "1-3" = "#608ED8", # low x, high y
+  "2-3" = "#8B6782",
+  "3-3" = "#8E4032" # high x, high y
+)
+
+custom_pal3 <- c(
+  "1-1" = "#E6E4D9", # low x, low y
+  "2-1" = "#F1BC7D",
+  "3-1" = "#EC940C", # high x, low y
+  "1-2" = "#DEA3B8",
+  "2-2" = "#DF7F65", # medium x, medium y
+  "3-2" = "#D45C02",
+  "1-3" = "#CE5D97", # low x, high y
+  "2-3" = "#C83A4E",
+  "3-3" = "#B90000" # high x, high y
+)
+
 ```
 
 #Population Data 
@@ -347,7 +374,7 @@ ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) +
 
 
 ```
-#Choropleth
+#County CE Choropleth
 ```{r}
 nce_sf <- read_sf("ec data/counties/COUNTIESSURVEY_POLYM_GENCOAST.shp") 
 cty_latlon <- read.csv("ec data/census_xy/cty_latlon.csv")
@@ -358,7 +385,8 @@ nce_sf <- merge(nce_sf, cty_latlon, by = "FIPS_STCO")
 nce_sf <- nce_sf %>% rename_at('INTPTLAT', ~'lat')
 nce_sf <- nce_sf %>% rename_at('INTPTLON', ~'lon')
 nce_sf <- nce_sf %>% rename_at('NAMELSAD', ~'Geo')
-
+nce_sf <- nce_sf |>
+  st_transform(6491)
 
 nce_sf <- merge(nce_sf, county_ce, by = "Geo")
 
@@ -366,19 +394,52 @@ ce_bivar <- bi_class(nce_sf,
   x = vot, y = rr,
   style = "fisher", dim = 3)
 
+ce_bivar <- ce_bivar |>
+  st_transform(6491)
+
+ce_var_legend <- bi_legend(
+  pal = votrr_pal,
+  dim = 3,
+  xlab = "% Voter Turnout",
+  ylab = "% Voter Registration",
+  size = 3)
+
 ce_cty_map <- ggplot() +
   geom_sf(
-    data = nce_sf, aes(fill = bi_class),
+    data = ce_bivar, aes(fill = bi_class),
     color = "white", size = 0.1, show.legend = FALSE) +
-  bi_scale_fill(pal = soe_palette, dim = 3) +
-  bi_theme()
+  bi_scale_fill(pal = votrr_pal, dim = 3) +
+  bi_theme() 
 
-ggplot() +
-  geom_sf(data = nce_sf, fill = "grey", alpha = 0.3) +
-  geom_point(data = nce_sf , aes(x = lat, y = lon, size = protest, alpha = 0.2))
+ggdraw() +
+  draw_plot(ce_cty_map) + 
+  draw_plot(ce_var_legend,
+    x = 0.1,
+    y = 0.1,
+    width = 0.25, 
+    height = 0.25)
 
-nce_sf <- nce_sf |>
+#adding protest points
+
+nce_pt <- nce_sf
+nce_pt <- nce_pt |> st_drop_geometry(nce_pt)
+nce_pt <- nce_pt |> subset.data.frame(select = c(COUNTY,lat,lon,protest))
+nce_pt <- st_as_sf(nce_pt, coords = c("lon","lat"))
+nce_pt <- nce_pt |>
   st_transform(6491)
+
+ggdraw() +
+  draw_plot(ce_cty_map) + 
+  draw_plot(ce_var_legend,
+    x = 0.1,
+    y = 0.1,
+    width = 0.25, 
+    height = 0.25) +
+  geom_sf(
+    data = nce_pt, aes(size = protest, color = 'gray'),
+    alpha = 0.8
+    )
+
 ```
 
 
@@ -553,7 +614,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
                                "U.S." = "#737F2E")) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
   labs(x = NULL, y = NULL, fill = "Geography") +
-  theme(axis.text.x = element_text(angle = 70, hjust = 1, size = 3.5), axis.text.y = element_text(size = 5),
+  theme(axis.text.x = element_text(angle = 70, hjust = 1, size = 3.5), axis.text.y = element_text(size = 4),
     strip.text = element_text(face = "bold", size = 5)) 
   
 ```
@@ -584,8 +645,7 @@ ej = ej %>% group_by(COUNTY, ejcrit) %>%
                    summarise(ejc = sum(ejcrit))
 ```
 
-
-
+#Fig. 3 Visualization
 ```{r}
 #inequities - county_ce ranking imposed on ej map
 
@@ -609,18 +669,6 @@ ej_bivar <- bi_class(shp_ce,
   x = 'Quartile Avg', y = 'ej cat',
   style = "fisher", dim = 3)
 
-custom_pal3 <- c(
-  "1-1" = "#E6E4D9", # low x, low y
-  "2-1" = "#F1BC7D",
-  "3-1" = "#EC940C", # high x, low y
-  "1-2" = "#DEA3B8",
-  "2-2" = "#DF7F65", # medium x, medium y
-  "3-2" = "#D45C02",
-  "1-3" = "#CE5D97", # low x, high y
-  "2-3" = "#C83A4E",
-  "3-3" = "#B90000" # high x, high y
-)
-
 ej_map <- ggplot() +
   geom_sf(
     data = ej_bivar, aes(fill = bi_class),
@@ -628,15 +676,10 @@ ej_map <- ggplot() +
   bi_scale_fill(pal = custom_pal3, dim = 3) +
   bi_theme()
 
-
-
-
-
 ```
 
-## Figure 5
+## Figure 5 (Norfolk County Town Governments)
 ```{r}
-#load norfolk town, map w color by category and popn bubble
 
 norfolk_sf <- read_sf("ec data/townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
   subset.data.frame(select = -c(
@@ -645,7 +688,47 @@ norfolk_sf <- read_sf("ec data/townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.sh
 norfolk_sf <- norfolk_sf |>
   st_transform(6491)
 
-norfolk_sf <- norfolk_sf |> 
+twn_govt <- read_sheet('https://docs.google.com/spreadsheets/d/1KSxZzC2tKGOQXs-gjTlBHmIIckNJAUWgKecgQv5-Kds/edit?gid=0#gid=0')
+twn_govt$Municipality <- toupper(twn_govt$Municipality)
+twn_govt <- twn_govt %>% rename_at('Municipality', ~'TOWN')
+twn_govt <- twn_govt %>% rename_at('Town System', ~'s')
+twn_govt <- twn_govt %>% rename_at('Town Meeting', ~'m')
+twn_govt <- twn_govt %>% rename_at('Town Admin?', ~'a')
+
+twn_govt$cat <- paste(twn_govt$s,twn_govt$m,twn_govt$a)
+
+twn_govt <- twn_govt |> subset.data.frame(select = c(TOWN, cat))
+twn_govt <- twn_govt %>%
+    mutate(cat = recode(cat, 'Select Board open Y' = 'Direct')) %>%
+  mutate(cat = recode(cat, 'Select Board elected Y' = 'Elected')) %>%
+  mutate(cat = recode(cat, 'Strong-Mayor NA N' = 'Mayor')) %>%
+  mutate(cat = recode(cat, 'Council-Admin NA Y' = 'Council'))
+
+norfolk_sf <- merge(norfolk_sf, twn_govt, by = 'TOWN')
+
+
+#Choropleth Map
+
+ggplot() +
+  geom_sf(data = norfolk_sf, aes(fill = cat), linewidth = 0.05) +
+  scale_fill_manual(values = c('Direct' = "#283523",
+                                'Elected' = "#737F2E",
+                                'Mayor' = "#608ED8",
+                               'Council' = "#DD5A54"),
+                    name = "Town Government") + 
+  theme(text = element_text(size = 9), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(size = 7, face = "bold"))
+
+#Population Barchart
+ggplot(norfolk_sf, aes(x = TOWN, y = POP2020, fill = cat)) + 
+  geom_bar(stat = 'identity') + 
+  labs(x = 'Town', y = 'Population') +
+  scale_fill_manual(values = c('Direct' = "#283523",
+                                'Elected' = "#737F2E",
+                                'Mayor' = "#608ED8",
+                               'Council' = "#DD5A54"),
+                    name = "Town Government") +
+    theme(text = element_text(size = 9), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(size = 7, face = "bold"), axis.title.y = element_text(size = 8), axis.text.x = element_text(size = 4, angle = 60, hjust = 1))
+
 ```
 
 
