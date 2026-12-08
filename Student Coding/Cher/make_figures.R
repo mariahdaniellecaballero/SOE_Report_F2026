@@ -30,6 +30,7 @@ input_file <- function(filename) {
   path
 }
 
+# Fall 2027 SOE theme
 soe_colors <- c(
   red = "#DD5A54",
   blush = "#EDBFB2",
@@ -67,11 +68,14 @@ theme_soe <- function(base_size = 12) {
 theme_set(theme_soe())
 base_theme <- theme_soe()
 
+# figure save fn
+
 save_figure <- function(p, name, width = 7.2, height = 4.2) {
   ggsave(file.path(fig_dir, paste0(name, ".png")), p,
          width = width, height = height, units = "in", dpi = 300, bg = "white")
 }
 
+# NOAA Precipitation data
 read_noaa <- function(filename, precipitation = FALSE) {
   df <- read_csv(input_file(filename), comment = "#", show_col_types = FALSE) |>
     transmute(year = as.integer(Date %/% 100), value = as.numeric(Value)) |>
@@ -82,17 +86,13 @@ read_noaa <- function(filename, precipitation = FALSE) {
 }
 
 precip <- read_noaa("NOAA Precipitation September 60 month 1900-2026.csv", TRUE)
-# p_precip <- ggplot(precip, aes(year, value)) +
-#   geom_line(color = soe_colors[["blue"]], linewidth = 0.85) +
-#   scale_x_continuous(breaks = seq(1900, 2020, 20)) +
-#   scale_y_continuous(labels = label_number(accuracy = 1)) +
-#   labs(x = "Year", y = "Average annual precipitation (inches)") +
-#   base_theme
-# save_figure(p_precip, "precipitation")
+
+# BHO Sunshine data
 
 sunshine_file <- file.path(data_dir, "BlueHillObservatory_Sunshine_Annual_v2.5.xlsx")
 if (!file.exists(sunshine_file)) stop("Missing Blue Hill sunshine workbook: ", sunshine_file)
 
+# Sunshine/Precipitation figure
 sunshine_dual <- readxl::read_excel(
   sunshine_file, sheet = "Sunshine Percent Possible", range = "A5:B146"
 ) |>
@@ -165,6 +165,7 @@ p_precip_sunshine <- ggplot() +
 
 save_figure(p_precip_sunshine, "precipitation_sunshine", width = 10.5, height = 4.6)
 
+# NOAA Temperature data + figure
 temp <- read_noaa("NOAA Max Temp September 60 month 1900-2026.csv")
 p_temp <- ggplot(temp, aes(year, value)) +
   geom_line(color = soe_colors[["red"]], linewidth = 0.85) +
@@ -175,6 +176,7 @@ p_temp <- ggplot(temp, aes(year, value)) +
   base_theme
 save_figure(p_temp, "temperature")
 
+# Vulcan CO2 data + figure
 co2 <- read_csv(input_file("Norfolk_Vulcan_2010-2022.csv"), show_col_types = FALSE) |>
   transmute(year = as.integer(Year), value = as.numeric(Total_FFCO2_tC)) |>
   filter(!is.na(year), !is.na(value)) |>
@@ -183,6 +185,7 @@ baseline <- co2$value[co2$year == 2010]
 if (length(baseline) != 1L || baseline <= 0) stop("Expected one valid 2010 CO2 baseline")
 co2 <- mutate(co2, pct_change = (value / baseline - 1) * 100)
 
+# Yale opinions data + figure
 yale_fields <- c(
   "happening", "human", "affectweather", "attrsealevels", "attrflood",
   "exp", "transitioneconomy", "regulate"
@@ -271,6 +274,9 @@ save_figure(
   height = 7.8
 )
 
+# BEGIN EMISSIONS
+
+## GHGI Methane data
 
 methane_filename <- function(year) sprintf(
   "Express_Extension_Gridded_GHGI_Methane_v2_%d.nc", year
@@ -447,6 +453,7 @@ if (!exists("methane") && file.exists(methane_cache)) {
   methane <- read_csv(methane_cache, show_col_types = FALSE)
 }
 
+## VULCAN  CO2 data
 vulcan_states <- read_csv(
   input_file("Vulcan_States_2010-2022.csv"),
   show_col_types = FALSE
@@ -623,6 +630,9 @@ p_emissions <- ggplot(emissions, aes(year, million_tonnes)) +
 
 save_figure(p_emissions, "co2_methane_regional", width = 10.5, height = 4.6)
 
+# END EMISSIONS
+
+# Coastal Flooding map
 make_coastal_map <- function() {
   needed <- c("sf", "tigris", "httr2", "jsonlite")
   absent <- needed[!vapply(needed, requireNamespace, logical(1), quietly = TRUE)]
