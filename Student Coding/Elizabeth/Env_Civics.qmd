@@ -182,14 +182,6 @@ cev <- cev |> arrange(Rank)
 cev_t <- gt(cev) %>% fmt_percent(columns = Rate, decimals = 1)
 
 
-
-mutate(Rate = Rate + '%')
-
-cev_measure$Measure <- stringr::str_replace_all(cev_measure$Measure, "State 2023 ", "") 
-str_a
-
-cev_t <- gt(cev)
-
 cev_t |> opt_table_font('Manrope')
 
   theme_soe()
@@ -323,8 +315,6 @@ ma_pcount <- ma_pcount %>%
 ma_pcount$Geo <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
 ma_pcount$State <- NULL
 
-
-
 ```
 
 #Volunteer Rate
@@ -379,6 +369,13 @@ us_ce <- us_ce %>%
 
 ```
 
+#Data Visualization [ALT] Fig. 1
+```{r}
+#us_ce = state_vr, state_vot, state_rr barchart
+#county_ce = ma_pcount, county_vot, county_rr bubblechart
+
+```
+
 
 #States Graph
 ```{r}
@@ -392,7 +389,7 @@ us_ce <- us_ce %>%
   geom_bar(stat = 'identity', position = 'dodge', width = 0.75) +
   scale_fill_manual(values = c("#608ED8", "#EC940C", "#737F2E"), name = "Engagement Measure", labels = c("Voter Registration Rate ", "Voter Turnout ", "Volunteer Rate "))+
   labs(x = "Geography", y = "Percentage of Population") +
-    theme(text = element_text(size = 7), legend.text = element_text(size = 3, hjust = 0.5), legend.title = element_text(size = 5, face = "bold"), axis.title.y = element_text(size = 7))
+    theme(text = element_text(size = 6), legend.text = element_text(size = 3, hjust = 0.5), legend.title = element_text(size = 5, face = "bold"))
 
 ```
 
@@ -411,10 +408,10 @@ barcty_ce %>%
   mutate(Geo = fct_reorder(Geo, Percentage, .fun='median'))
 
 ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) + 
-  geom_bar(stat = 'identity', position = 'dodge') +
+  geom_bar(stat = 'identity', position = 'dodge', width = 0.75) +
   scale_fill_manual(values = c("#608ED8", "#EC940C"), name = "Engagement Measure", labels = c("Voter Registration Rate", "Voter Turnout"))+
   labs(x = "Geography", y = "Percentage of Population") +
-    theme(text = element_text(size = 9), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(size = 7, face = "bold"), axis.title.y = element_text(size = 7), axis.text.x = element_text(size = 5, angle = 90, hjust = 1))
+    theme(text = element_text(size = 6), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(face = "bold"), axis.title.y = element_text(size = 5), axis.text.x = element_text(size = 4, angle = 90, hjust = 1), axis.title.x = element_text(size = 5))
 
 
 ```
@@ -451,38 +448,27 @@ ce_var_legend <- bi_legend(
 ce_cty_map <- ggplot() +
   geom_sf(
     data = ce_bivar, aes(fill = bi_class),
-    color = "white", size = 0.1, show.legend = FALSE) +
+    color = "white", size = 0.1, show.legend = FALSE) + 
+  geom_sf(
+    data = nce_pt, aes(size = protest),
+    alpha = 0.8, color = 'gray'
+    ) +
   bi_scale_fill(pal = votrr_pal, dim = 3) +
+  theme(legend.position = 'none') +
   bi_theme() 
 
-ggdraw() +
-  draw_plot(ce_cty_map) + 
-  draw_plot(ce_var_legend,
-    x = 0.1,
-    y = 0.1,
-    width = 0.25, 
-    height = 0.25)
+nce_pt <- nce_sf |> st_centroid()
 
-#adding protest points
+  st_transform(st_crs(ce_cty_map))
 
-nce_pt <- nce_sf
-nce_pt <- nce_pt |> st_drop_geometry(nce_pt)
-nce_pt <- nce_pt |> subset.data.frame(select = c(COUNTY,lat,lon,protest))
-nce_pt <- st_as_sf(nce_pt, coords = c("lon","lat"))
-nce_pt <- nce_pt |>
-  st_transform(6491)
 
 ggdraw() +
   draw_plot(ce_cty_map) + 
   draw_plot(ce_var_legend,
     x = 0.1,
     y = 0.1,
-    width = 0.25, 
-    height = 0.25) +
-  geom_sf(
-    data = nce_pt, aes(size = protest, color = 'gray'),
-    alpha = 0.8
-    )
+    width = 0.35, 
+    height = 0.35)
 
 ```
 
@@ -682,10 +668,10 @@ twn_cty <- twn_cty |> st_drop_geometry(twn_cty)
 
 
 ej <- merge(ej, twn_cty, by = 'TOWN')
-ej$TOWN <- NULL
-library(dplyr)
 
-ej = ej %>% group_by(COUNTY, ejcrit) %>%
+ej = ej %>% 
+  mutate(ejcrit = as.double(ejcrit)) |> 
+  group_by(COUNTY) %>%
                    summarise(ejc = sum(ejcrit))
 ```
 
@@ -724,7 +710,6 @@ ej_map <- ggplot() +
 
 ## Figure 5 (Norfolk County Town Governments)
 ```{r}
-
 norfolk_sf <- read_sf("ec data/townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp") |>
   subset.data.frame(select = -c(
     POP1960, POP1970, POP1980, POP1990, POP2000, POP2010, POPCH10_20)) |> filter(COUNTY %in%  c('NORFOLK'))
