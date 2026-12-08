@@ -1,0 +1,10 @@
+# En-ROADS link: https://en-roads.climateinteractive.org/scenario.html?v=26.11.0&p520=-80&p516=139&p517=141&p518=116&p39=186&p373=39&p50=2.4&p375=38
+id,slider,status_quo,strongest,step,questions,share,value
+520,Renewables: taxes minus subsidies (% of cost),-25,-100,1,"fundrenewables, generaterenewable, suppsolar, suppwind",0.7381,-80
+516,Coal: taxes minus subsidies (% of price),-30,200,1,"regulate, drillfossilfuel",0.733,139
+517,Oil: taxes minus subsidies (% of price),15,200,1,"drillfossilfuel, drillanwr, drilloffshore",0.6812,141
+518,Natural gas: taxes minus subsidies (% of price),-30,200,1,"drillfossilfuel, drilloffshore",0.6351,116
+39,Carbon price ($/ton CO2),5,250,1,reducetax,0.7398,186
+373,Electric transport subsidy (% of purchase cost),7,50,1,rebates,0.7412,39
+50,Energy efficiency of new transport (%/year),0.5,3,0.1,rebates,0.7412,2.4
+375,Electric buildings and industry subsidy (% of purchase cost),0,50,1,transitioneconomy,0.756,38

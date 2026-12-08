@@ -5,6 +5,8 @@ editor: visual
 ---
 
 ```{r Packages}
+
+#Packages
 library(arcgis)
 library(tidycensus) 
 library(tidyverse)
@@ -26,6 +28,7 @@ library(readxl)
 library(gstat)
 library(tigris)
 
+#Font Consistency
 font_add_google("Fraunces", "Fraunces")
 font_add_google("Manrope", "Manrope")
 showtext_auto()
@@ -38,11 +41,51 @@ showtext_opts(dpi = 300)
 
 ```{r}
 
-#Data from EJSCREEN
+#Data from EJSCREEN. It was a data set from the USEPA but has now been taken down, but many have saved the data set including Harvard University (https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/RLR5AX). The most recent version of the data is from 2024. There is a variety of variables that can be compared not just the chosen ones. 
+ 
+#Including EJ screen in Github was far too computational so I recommen downloading it and using the following code to get Correlogram. Once the correlagram figure is made copy the values in to the tibble in the next section.
 
+
+
+
+data_in <- read.csv([Insert the Downloaded EJ SCREEN FILE]), header = TRUE, sep = ",", fill = TRUE,)
+
+# Remove the first row and first column
+#(if you need to remove more it looks like [-(first row to remove:last row to remove), -(1)])
+data <- data_in[-1, -1]
+
+#remove any empty cells (cells that read NA)
+data <- na.omit(data)
+
+# Convert all columns to numeric
+data = apply(data, 2, as.numeric)
+
+# Identify columns with zero standard deviation
+non_zero_sd_columns <- apply(data, 2, function(x) sd(x) != 0)
+
+# Keep only columns with non-zero standard deviation
+data_noSD <- data[, which(non_zero_sd_columns)]
+
+#a faster way to do this is (may not always be as effective)
+data <- na.omit(data_noSD)
+
+# Calculate the correlation matrix
+correlation_matrix <- cor(data_noSD)
+
+# Create a correlogram
+corrplot(correlation_matrix, method = "number", type = "lower", tl.col = "black")
+title(main = "Correlogram", cex.main = .9)
+
+```
+
+
+```{r}
+
+
+#Input the numbers 
 df <- tibble(
   variable = rep(c("% POC", "Life Exp", "Low Inc", "Diesel PM"), each = 3),
-  group = rep(c("Norfolk", "Massachussetts", "National"), times = 4),
+  group = rep(c("Norfolk", "Massachussetts", "National"), times = 4), #Copy Corrplot numbers and include them in the following line separated by commas. 
   value = c(-0.21, 0.18, 0.32, -0.39, 0, -0.04, -0.15, 0.7, 0.09, -0.34, 0.13, 0.37))
 
 pos <- position_dodge(width = 0.65)

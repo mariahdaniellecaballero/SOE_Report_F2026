@@ -28,6 +28,7 @@ library(tigris)
 library(sysfonts)
 library(showtext)
 
+#Setting template for figure
 soe_colors <- c(
   red    = "#DD5A54",
   blush  = "#EDBFB2",
@@ -66,12 +67,17 @@ theme_soe <- function(base_size = 12) {
 theme_set(theme_soe())
 ```
 
+##Figure 1 Weekly Air Quality: Norfolk County vs National
+
 #National
 
 ```{r}
 
+#Data from (https://aqs.epa.gov/aqsweb/airdata/download_files.html#Daily). Download desired year and pollutant.  
+
 national_summary <- read.csv("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Data/national_daily.csv")
 
+#Data Cleaning
 national_summary$Date.Local <- ymd(national_summary$Date.Local)
 
 national_summary <- national_summary %>%
@@ -93,12 +99,7 @@ norfolk <- read.csv("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Da
 
 norfolk$Date <- mdy(norfolk$Date)
 
-```
-
-#Clean Data
-
-```{r}
-
+#Data Cleaning
 national_weekly <- national_summary %>%
   mutate(Week = floor_date(Date.Local, unit = "week")) %>%
   group_by(Week) %>%
@@ -109,7 +110,15 @@ national_weekly <- national_summary %>%
     .groups = "drop"
   )
 
-# 2. Smooth Norfolk data into weekly averages
+
+```
+
+
+# Smooth Norfolk data into weekly averages
+
+```{r}
+
+
 norfolk_weekly <- norfolk %>%
   mutate(Week = floor_date(Date, unit = "week")) %>%
   group_by(Week) %>%
@@ -119,6 +128,7 @@ norfolk_weekly <- norfolk %>%
 
 ```
 
+#Plottting Data
 ```{r}
 
 ggplot(national_summary, aes(x = Date.Local)) +

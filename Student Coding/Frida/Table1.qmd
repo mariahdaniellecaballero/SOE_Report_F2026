@@ -1,0 +1,269 @@
+---
+title: "Electric_Chargers"
+format: html
+editor: visual
+---
+
+```{r}
+library(arcgis)
+library(tidycensus) 
+library(tidyverse)
+library(sf)
+library(MexBrewer)
+library(mapview)
+library(crsuggest)
+library(units)
+library(terra)
+library(tidyterra)
+library(janitor)
+library(wesanderson)
+library(corrr)   
+library(tigris)
+library(gstat)
+library(terra)
+library(corrplot)
+library(readxl)
+library(gstat)
+library(tigris)
+library(sysfonts)
+library(showtext)
+
+p_load(tidyverse,
+       NatParksPalettes,
+       showtext,
+       lubridate, 
+       readxl,
+       knitr,
+       gt,
+       scales,
+       units,
+       RColorBrewer,
+       rprojroot,
+       janitor,
+       glue,
+       hrbrthemes, 
+       eia, 
+       biscale, 
+       tigris, 
+       foreign,
+       patchwork, 
+       FedData, 
+       sf, 
+       terra, 
+       ggpubr
+)
+
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
+
+
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+
+theme_soe <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      legend.position  = "bottom",
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+
+```
+
+```{r}
+#| label: set county, state, and epa region
+#| message: false
+#| warning: false
+
+# set region here!
+# example: region <- c("CT", "ME", "MA", "NH", "RI", "VT")
+region <- c("MA")
+
+# set region state labels here! 
+# example: region_state_labels <- c("Connecticut", "Maine", "Massachusetts", "New Hampshire", "Rhode Island", "Vermont")
+region <- c("Massachusetts")
+
+# set region label here!
+# example: region_label <- "USEPA Region 1"
+region_label <- "USEPA Region 1"
+
+# set state here!
+# example: state_abb <- "MA"
+state_abb <- "MA"
+
+# set state label here!
+# example: state_label <- "Massachusetts"
+state_label <- "Massachusetts"
+
+# set county here! 
+# example: county <- "Norfolk"
+county <- "Norfolk"
+
+# set county label here!
+# example: county_label <- "Norfolk County"
+county_label <- "Norfolk County"
+```
+
+
+#### Table 2. Transportation Emissions
+
+This table uses data from the DARTE Annual On-road CO2 Emissions dataset. You can access the data [here](https://search.earthdata.nasa.gov/search/granules?p=C2389100132-ORNL_CLOUD&pg%5B0%5D%5Bv%5D=f&pg%5B0%5D%5Bgsk%5D=-start_date), although you may need to create an account.
+
+
+```{r}
+#| label: Table 2 data clean and summarize
+#| message: false
+#| warning: false
+
+# read in data 
+darte <- rast("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Data/onroad_2017.tif")
+
+# pull geographic shapefiles
+us_sf <- tigris::states(cb = TRUE, year = 2024) |>
+  filter(!STUSPS %in% c("AK", "HI", "PR", "GU", "VI", "MP", "AS")) |>
+  summarise(NAME = "United States", geometry = st_union(geometry)) |>
+  st_transform(4326) |> vect()
+
+region_sf <- tigris::states(cb = TRUE, year = 2024) |>
+  filter(STUSPS %in% region) |>  st_make_valid() |>
+  summarise(NAME = "EPA Region", geometry = st_union(geometry)) |>   st_cast("MULTIPOLYGON") |>
+  st_transform(4326) |> vect()
+
+
+state_sf <- tigris::states(cb = TRUE, year = 2024) |>
+  filter(STUSPS == state_abb) |> st_transform(4326) |> vect()
+
+county_sf <- tigris::counties(state = state_abb, cb = TRUE, year = 2024) |>
+  filter(NAME == county) |> st_transform(4326) |> vect()
+
+# create function for calculating emissions
+get_emissions <- function(raster, geom) {
+  vals <- terra::extract(raster, geom, fun = sum, na.rm = TRUE)
+  sum(vals[[2]], na.rm = TRUE)
+}
+
+# create function for calculating area
+get_area_mi2 <- function(geom) {
+  area_m2 <- expanse(geom, unit = "km") * 1e6  # km2 -> m2
+  area_m2 / 2589988.11  # m2 -> mi2
+}
+
+# pulling population data 
+get_population <- function(level, state_abb = NULL, county = NULL, states = NULL, year = 2023) {
+  if (level == "us") {
+    get_acs(geography = "us", variables = "B01003_001", year = year) |>
+      pull(estimate)
+  } else if (level == "region") {
+    get_acs(geography = "state", variables = "B01003_001", year = year) |>
+      filter(NAME %in% state.name[match(states, state.abb)] |
+               GEOID %in% tigris::fips_codes$state_code[tigris::fips_codes$state %in% states]) |>
+      summarise(total = sum(estimate)) |>
+      pull(total)
+  } else if (level == "state") {
+    get_acs(geography = "state", state = state_abb,
+            variables = "B01003_001", year = year) |>
+      pull(estimate)
+  } else if (level == "county") {
+    get_acs(geography = "county", state = state_abb, county = county,
+            variables = "B01003_001", year = year) |>
+      pull(estimate)
+  }
+}
+
+# summarize
+geographies <- list(
+  list(name = "United States",    geom = us_sf,     level = "us"),
+  list(name = region_label,       geom = region_sf, level = "region"),
+  list(name = state_abb,          geom = state_sf,  level = "state"),
+  list(name = county,             geom = county_sf, level = "county")
+)
+
+results <- lapply(geographies, function(g) {
+  emissions <- get_emissions(darte, g$geom)
+  area_mi2  <- get_area_mi2(g$geom)
+  pop <- switch(g$level,
+                us     = get_population("us"),
+                region = get_population("region", states = region),
+                state  = get_population("state", state_abb = state_abb),
+                county = get_population("county", state_abb = state_abb, county = county)
+  )
+  
+  tibble(
+    Geography = g$name,
+    total_emissions = emissions,
+    area_mi2 = area_mi2,
+    population = pop
+  )
+}) |> bind_rows()
+
+
+# calculate percent from national average
+us_percap <- results$total_emissions[results$Geography == "United States"] /
+  results$population[results$Geography == "United States"]
+
+results <- results |>
+  mutate(
+    avg_by_area = total_emissions / area_mi2,
+    avg_by_pop  = total_emissions / population,
+    pct_diff_national = if_else(
+      Geography == "United States",
+      NA_real_,
+      (avg_by_pop - us_percap) / us_percap
+    )
+  ) |>
+  select(Geography, total_emissions, avg_by_area, avg_by_pop, pct_diff_national)
+
+# format
+results <- results |>
+  gt() |>
+  cols_label(
+    total_emissions    = "Total Emissions per year, tons",
+    avg_by_area        = "Average by area, tons/mi2/year",
+    avg_by_pop         = "Average by population, tons/per/resident",
+    pct_diff_national  = "% difference from national average"
+  ) |>
+  fmt_number(columns = total_emissions, decimals = 0, use_seps = TRUE) |>
+  fmt_number(columns = avg_by_area, decimals = 0) |>
+  fmt_number(columns = avg_by_pop, decimals = 2) |>
+  fmt_percent(columns = pct_diff_national, decimals = 2) |>
+  sub_missing(columns = pct_diff_national, missing_text = "--") |>
+  tab_options(
+    column_labels.font.weight = "bold",
+    table.border.top.color = "black",
+    table.border.bottom.color = "black"
+  ) |>
+  cols_align(align = "left", columns = Geography) |>
+  tab_style(
+    style = cell_text(weight = "bold"),
+    locations = cells_body(columns = Geography)
+  )
+
+# save!
+gtsave(
+results, 
+  filename = "~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Figurestransportation_emissions.docx")
+
+rm(darte, geographies, region_sf, state_sf, us_sf, us_percap, get_population, results)
+```

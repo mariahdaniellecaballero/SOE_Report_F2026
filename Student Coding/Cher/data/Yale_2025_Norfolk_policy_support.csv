@@ -1,0 +1,13 @@
+# Yale Climate Opinion Maps 2025, Norfolk County MA (GeoID 25021): estimated % of adults who agree (support) or disagree (oppose) with each question as Yale labels it. Read from https://climatecommunication.yale.edu/visualizations-data/ycom-us/ on 2026-12-02.
+variable,question,support,oppose
+transitioneconomy,U.S. economy transition from fossil fuels to 100% clean energy by 2050,75.6,24.4
+fundrenewables,Fund research into renewable energy sources,84.23,15.77
+generaterenewable,Generate renewable energy (solar and wind) on public land in the U.S.,81.38,18.62
+suppsolar,Build solar farms in your local area,68.16,11.33
+suppwind,Build wind farms in your local area,61.48,17.36
+rebates,Provide tax rebates for energy-efficient vehicles or solar panels,74.12,25.88
+regulate,Regulate CO2 as a pollutant,80.93,19.07
+reducetax,Require fossil fuel companies to pay a carbon tax,73.98,26.02
+drillfossilfuel,Oppose drilling and mining for fossil fuels on public land,65.66,34.35
+drillanwr,Drill for oil in the Arctic National Wildlife Refuge,22.66,77.34
+drilloffshore,Expand offshore drilling for oil and natural gas off the U.S. coast,38.64,61.36

@@ -1,5 +1,5 @@
 ---
-title: "Electric_Chargers"
+title: "Figure 4"
 format: html
 editor: visual
 ---
@@ -28,6 +28,8 @@ library(tigris)
 library(sysfonts)
 library(showtext)
 
+
+#Setting Template for figure
 soe_colors <- c(
   red    = "#DD5A54",
   blush  = "#EDBFB2",
@@ -67,29 +69,21 @@ theme_set(theme_soe())
 
 ```
 
-
 ```{r}
 
+#Data from MOR-EV resources (https://afdc.energy.gov/stations/trends#/trends?fuel_type=ELEC&ev_charging_level=all)
 
-ev_stats <- read.csv("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Data/EVs_Stations_ratio.csv")
+EVs <- read.csv("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Data/EVs_Stations_ratio.csv")
 
+EVs$Date <- mdy(EVs$Date)
 
-ev_stats$Date <- mdy(ev_stats$Date)
-
-```
-
-```{r}
-ggplot(ev_stats) +
-geom_line(aes(x = Date, y = Ratio),
-    linewidth = 0.9
-  ) +
-  # Formatting and Legends
+#Data Plotting
+ggplot(EVs, aes(x = Date, y = Ratio)) +
+  geom_line(linewidth = 0.9, color = "#608ED8") +
   scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
   labs(
-    title = "EVs per Public Charging Port",
+    title = "Electric Vehicles per Public Charging Port",
     x = "Year",
-    y = "EVs/Port"
-  ) 
+    y = "EVs/Port")
 
 ```
-
