@@ -21,7 +21,7 @@ data_dir <- file.path(project_dir, "data")
 norfolk <- read_csv(file.path(data_dir, "Yale_2025_Norfolk_policy_support.csv"),
                     comment = "#", show_col_types = FALSE)
 
-# Convert Yale climate opinions to EN-ROADS weights
+# Convert Yale climate opinions to En-ROADS weights
 sliders <- tribble(
   ~id,   ~slider,                                                  ~status_quo, ~strongest, ~step,
   "520", "Renewables: taxes minus subsidies (% of cost)",               -25,     -100,       1,
