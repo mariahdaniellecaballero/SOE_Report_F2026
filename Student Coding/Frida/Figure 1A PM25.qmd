@@ -5,6 +5,8 @@ editor: visual
 ---
 
 ```{r Packages}
+
+#Packages
 library(arcgis)
 library(tidycensus) 
 library(tidyverse)
@@ -26,6 +28,7 @@ library(readxl)
 library(gstat)
 library(tigris)
 
+#Font Consistency
 font_add_google("Fraunces", "Fraunces")
 font_add_google("Manrope", "Manrope")
 showtext_auto()
@@ -33,14 +36,17 @@ showtext_opts(dpi = 300)
 
 ```
 
-##Figure 1A Change in Air Quality 2025 average vs 2015 averagae Nation Wide - PM2.5 (EPA AIR DATA PM2.5)
+##Figure 2A Change in Air Quality 2025 average vs 2015 average Nation Wide - PM2.5 (EPA AIR DATA PM2.5)
 
 ```{r}
 
 
-##Palette (Diverging)
+##Color Palette (Diverging) - This pallette is diverging because the data was both negative and positive. Data of subject area may differ in which the pallette should be changed to fit the image in the most undertstandable way
 pal <- c("#204683", "#608ED8", "white", "#DD5A54", "#AF2A23") 
-#dDATA SETUP AND CLEANUP 
+
+#DATA SETUP AND CLEANUP 
+#This data is from EPA AIR DATA (https://rconnect-public.epa.gov/AirData/#shiny-tab-DailySummary) Data can be selected for daily data for a variety of air polutants as well as AQI Data and continous pm2.5 data. 
+
 PM2.5Change <- read.csv("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Data/pm.25_perc.csv")
 
 class(PM2.5Change)
@@ -52,7 +58,7 @@ PM2.5Change_sf <- st_as_sf(
   crs = 4326
 )
 
-# 2. Reproject to Massachusetts State Plane (6492)
+# 2. Reproject to Massachusetts State Plane (6492). Reprojection can be done for most suitable crs for the area of study.
 PM2.5Change_sf <- st_transform(PM2.5Change_sf, crs = 6492)
 
 

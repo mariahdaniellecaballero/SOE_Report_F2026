@@ -131,9 +131,6 @@ county_label <- "Norfolk County"
 
 This table uses data from the DARTE Annual On-road CO2 Emissions dataset. You can access the data [here](https://search.earthdata.nasa.gov/search/granules?p=C2389100132-ORNL_CLOUD&pg%5B0%5D%5Bv%5D=f&pg%5B0%5D%5Bgsk%5D=-start_date), although you may need to create an account.
 
-Unfortunately, this dataset hasn't been updated since 2017, and there don't seem to be any plans to update it in the future. We are actively looking for a more up-to-date dataset.
-
-You shouldn't need to change any code in this chunk, just press the green arrow.
 
 ```{r}
 #| label: Table 2 data clean and summarize

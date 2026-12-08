@@ -5,6 +5,8 @@ editor: visual
 ---
 
 ```{r Packages}
+
+#Packages
 library(arcgis)
 library(tidycensus) 
 library(tidyverse)
@@ -26,6 +28,7 @@ library(readxl)
 library(gstat)
 library(tigris)
 
+#Font Consistency
 font_add_google("Fraunces", "Fraunces")
 font_add_google("Manrope", "Manrope")
 showtext_auto()
@@ -38,8 +41,11 @@ showtext_opts(dpi = 300)
 
 ```{r}
 
-#Data from EJSCREEN
+#Data from EJSCREEN. It was a data set from the USEPA but has now been taken down, but many have saved the data set including Harvard University (https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/RLR5AX). The most recent version of the data is from 2024. There is a variety of variables that can be compared not just the chosen ones. 
 
+
+
+#Input the numbers 
 df <- tibble(
   variable = rep(c("% POC", "Life Exp", "Low Inc", "Diesel PM"), each = 3),
   group = rep(c("Norfolk", "Massachussetts", "National"), times = 4),

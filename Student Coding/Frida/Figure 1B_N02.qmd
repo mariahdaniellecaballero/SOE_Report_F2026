@@ -5,6 +5,7 @@ editor: visual
 ---
 
 ```{r Packages}
+#Packages
 library(arcgis)
 library(tidycensus) 
 library(tidyverse)
@@ -26,6 +27,7 @@ library(readxl)
 library(gstat)
 library(tigris)
 
+#Font Consistency
 font_add_google("Fraunces", "Fraunces")
 font_add_google("Manrope", "Manrope")
 showtext_auto()
@@ -34,13 +36,14 @@ showtext_opts(dpi = 300)
 ```
 
 
-##Figure 1B Change in Air Quality 2025 average vs 2015 averagae Nation Wide - NO2 (EPA AIR DATA NO2)
+##Figure 2B Change in Air Quality 2025 average vs 2015 averagae Nation Wide - NO2 (EPA AIR DATA NO2)
 ```{r}
 
-##Palette (Sequencial)
+##Color Palette - This pallette is sequential because the data was only negative. Data of subject area may differ in which the pallette should be changed to fit the image in the most undertstandable way
 pal2 <- c("white", "#ECA19D","#DD5A54", "#AF2A23")
 
 #DATA SETUP AND CLEANUP 
+#This data is from EPA AIR DATA (https://rconnect-public.epa.gov/AirData/#shiny-tab-DailySummary) Data can be selected for daily data for a variety of air polutants as well as AQI Data and continous pm2.5 data. 
 NO2Change <- read.csv("~/Documents/es_314/SOE_Report_F2026/Student Coding/Frida/Data/NO2_Percent_Change.csv")
 class(NO2Change)
 
