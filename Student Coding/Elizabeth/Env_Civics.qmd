@@ -152,6 +152,52 @@ us_popn <- us_popn %>% rename_at('Country', ~'Geo')
 
 scalar_popn <- bind_rows(ne_popn, cty_popn, us_popn)
 ```
+
+
+##Table 2
+```{r}
+cev <- read_csv('ec data/cev.csv')
+cev <- cev %>% rename_at('State', ~'2023 State')
+cev <- cev %>% select(contains("2023"))
+cev <- cev %>% rename_at('2023 State', ~'State')
+cev <- cev %>% 
+   mutate(across('State 2023 Formal Volunteering Rate':'State 2023 Employer Promotes Volunteering Rate', ~ rank(-., ties.method = "first"), .names = "rank_{.col}"))
+
+cev <- cev |> filter(State %in%  c("MA"))
+
+cev_measure <- cev |> pivot_longer('State 2023 Formal Volunteering Rate':'State 2023 Employer Promotes Volunteering Rate', 
+                           names_to = "Measure",
+                           values_to = "Rate") |> subset(select = c(Measure, Rate))
+
+cev_rank <- cev |> pivot_longer('rank_State 2023 Formal Volunteering Rate':'rank_State 2023 Employer Promotes Volunteering Rate', 
+                           names_to = "Rank_Measure",
+                           values_to = "Rank") |> subset(select = c(Rank_Measure, Rank))
+cev_rank$Rank_Measure <- stringr::str_replace_all(cev_rank$Rank_Measure, "rank_State 2023 ", "")
+cev_measure$Measure <- stringr::str_replace_all(cev_measure$Measure, "State 2023 ", "")
+cev_rank <- cev_rank %>% rename_at('Rank_Measure', ~'Measure')
+
+cev <- merge(cev_measure, cev_rank, by = 'Measure')
+cev$Measure <- stringr::str_replace_all(cev$Measure, "Rate", "")
+cev <- cev |> arrange(Rank)
+cev_t <- gt(cev) %>% fmt_percent(columns = Rate, decimals = 1)
+
+
+
+mutate(Rate = Rate + '%')
+
+cev_measure$Measure <- stringr::str_replace_all(cev_measure$Measure, "State 2023 ", "") 
+str_a
+
+cev_t <- gt(cev)
+
+cev_t |> opt_table_font('Manrope')
+
+  theme_soe()
+#?how do I make the table on theme/pretty
+```
+
+
+
 ## Figure 1
 ##Data Tidying Figure 1
 
@@ -343,13 +389,11 @@ us_ce <- us_ce %>%
             "NH"))
 
   ggplot(us_ce, aes(x = Geo, y = Percentage, fill = indic)) + 
-  geom_bar(stat = 'identity', position = 'dodge') +
-  scale_fill_manual(values = c("#608ED8", "#EC940C", "#737F2E"), name = "Engagement Measure", labels = c("Voter Registration Rate", "Voter Turnout", "Volunteer Rate"))+
+  geom_bar(stat = 'identity', position = 'dodge', width = 0.75) +
+  scale_fill_manual(values = c("#608ED8", "#EC940C", "#737F2E"), name = "Engagement Measure", labels = c("Voter Registration Rate ", "Voter Turnout ", "Volunteer Rate "))+
   labs(x = "Geography", y = "Percentage of Population") +
-    theme(text = element_text(size = 9), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(size = 7, face = "bold"), axis.title.y = element_text(size = 8))
-  
-  theme(text = element_text(size = 20),
-        axis.text.x = element_text(angle = 90, hjust = 1)) 
+    theme(text = element_text(size = 7), legend.text = element_text(size = 3, hjust = 0.5), legend.title = element_text(size = 5, face = "bold"), axis.title.y = element_text(size = 7))
+
 ```
 
 #County Graph
