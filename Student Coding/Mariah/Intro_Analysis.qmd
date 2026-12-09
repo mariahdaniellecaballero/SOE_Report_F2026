@@ -1,0 +1,241 @@
+---
+title: "Intro_Analysis"
+format: html
+---
+
+## Global Aesthetic Options
+```{r}
+#| message: false
+#| warning: false
+library(sf)
+library(arcgis)
+library(mapview)
+library(janitor)
+library(tidyverse)
+library(sysfonts)
+library(showtext)
+library(ggh4x)
+
+# colors 
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
+
+## add fonts
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+# ggplot theme
+theme_soe <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+```
+
+## Read and tidy data 
+```{r}
+
+```
+
+## Figure 1. Map of all three scales
+```{r}
+
+norfolk_county_towns <- c(
+  "Avon",
+  "Bellingham",
+  "Braintree",
+  "Brookline",
+  "Canton",
+  "Cohasset",
+  "Dedham",
+  "Dover",
+  "Foxborough",
+  "Franklin",
+  "Holbrook",
+  "Medfield",
+  "Medway",
+  "Millis",
+  "Milton",
+  "Needham",
+  "Norfolk",
+  "Norwood",
+  "Plainville",
+  "Quincy",
+  "Randolph",
+  "Sharon",
+  "Stoughton",
+  "Walpole",
+  "Wellesley",
+  "Westwood",
+  "Weymouth",
+  "Wrentham")
+
+# counties and towns 
+url <- "https://services.arcgis.com/c5WwApDsDjRhIVkH/arcgis/rest/services/MAPC_Towns_poly_2025/FeatureServer/0"
+mapc <- arc_read(url) |>  st_transform(4269) |> st_make_valid() |> 
+  filter(municipal %in% c(norfolk_county_towns))
+
+## NE states 
+ne_states <- states(cb = TRUE) |> filter(STATEFP %in% c("09", "23", "25", "33", "44", "50")) |>
+  st_transform(4269)
+ma_counties <- counties(cb = TRUE) |> filter(STATEFP %in% c("25")) |>
+  st_transform(4269)
+norfolk <- ma_counties |> filter(NAME == "Norfolk")
+
+## NE Map
+ne_map <- ggplot() + 
+  geom_sf(data = ne_states, fill = "#737F2E", color = "black", lwd = 0.4, alpha = 0.8) + 
+  geom_sf_text(data = ne_states, aes(label = STUSPS), size = 3, fontface = "bold") +
+  theme(legend.position = "none")
+
+## MA map 
+ma_map <- ggplot() + 
+  geom_sf(data = ma_counties, fill = "#737F2E", color = "black", lwd = 0.4, alpha = 0.8) +
+ geom_text_repel(data = ma_counties,
+    aes(label = NAME, geometry = geometry),
+    stat = "sf_coordinates",
+    min.segment.length = 0.8, # Always draw a leader line if moved
+    box.padding = 0.2,      # Space around the text label
+    max.overlaps = Inf      # Ensure all labels are shown
+  )
+
+## Norfolk map 
+norfolk_map <- ggplot() +
+    geom_sf(data = norfolk, fill = "#737F2E", color = "black", lwd = 0.4, alpha = 0.8) +
+    geom_sf(data = mapc, fill = NA, color = "black") +
+    geom_sf_text(
+        data = mapc,
+        aes(label = municipal),
+        size = 2.5,
+        family = "Fraunces",
+        check_overlap = TRUE) +
+    scale_fill_manual(values = c("")) +
+    theme(legend.position = "none")
+
+## add labels
+strip_title <- theme(
+  plot.title = element_text(
+    hjust = 0.5, face = "bold", size = 11,
+    margin = margin(b = 4)))
+
+p1 <- ne_map      + ggtitle("New England")  + strip_title
+p2 <- ma_map      + ggtitle("Massachusetts") + strip_title
+p3 <- norfolk_map + ggtitle("Norfolk County") + strip_title
+```
+
+## Figure 2: Table of Socioeconomic Variables
+```{r}
+ne_states <- c("CT", "ME", "MA", "NH", "RI", "VT")
+
+vars <- c(
+  nh_white = "B03002_003",
+  nh_black = "B03002_004",
+  hisp = "B03002_012",
+  nh_native = "B03002_005",
+  nh_asian = "B03002_006",
+  race_total = "B03002_001", 
+  bach_01 = "B15003_022", 
+  bach_02 = "B15003_023", 
+  bach_03 = "B15003_024", 
+  bach_04 = "B15003_025", 
+  bach_total = "B15003_001", 
+  fpl_01 = "C17002_002",
+  fpl_02 = "C17002_003",
+  fpl_03 = "C17002_004",
+  fpl_04 = "C17002_005",
+  fpl_total = "C17002_001")
+
+# query data 
+raw <- map_dfr(ne_states, \(st) {
+  get_acs(
+    geography = "tract",
+    state     = st,
+    variables = vars,
+    year      = 2024,
+    survey    = "acs5",
+    output    = "wide"  
+  )
+})
+
+# tidy 
+tract_summary <- raw |>
+  transmute(
+    GEOID, NAME,
+    state = str_trim(str_extract(NAME, "[^,]+$")),
+    pct_white = 100* (nh_whiteE)/race_totalE, 
+    pct_black = 100* (nh_blackE)/race_totalE, 
+    pct_hisp = 100* (hispE)/race_totalE, 
+    pct_asn = 100* (nh_asianE)/race_totalE, 
+    pct_native = 100* (nh_nativeE)/race_totalE, 
+    pct_fpl = 100* (fpl_01E + fpl_02E + fpl_03E+ fpl_04E)/fpl_totalE, 
+    pct_bach = 100* (bach_01E + bach_02E + bach_03E + bach_04E)/bach_totalE
+) |> 
+  select(-state) |> 
+   separate_wider_delim(NAME,
+                       delim = "; ",
+                       names = c("tract", "county", "state")) |> 
+  filter(!is.na(pct_fpl))
+
+summary_vars <- c("pct_white", "pct_black", "pct_hisp", "pct_asn", "pct_native", "pct_fpl", 
+                  "pct_bach")
+geo_order <- c("New England", "Massachusetts", "Norfolk County")
+
+summarize_geo <- function(df, label) {
+  df |>
+    summarize(across(all_of(summary_vars), \(x) mean(x, na.rm = TRUE))) |>
+    mutate(geography = label)
+}
+
+## summary table 
+summary_tbl <- bind_rows(
+  summarize_geo(filter(tract_summary, state == "Massachusetts",
+                       county == "Norfolk County"), "Norfolk County"),
+  summarize_geo(filter(tract_summary, state == "Massachusetts"), "Massachusetts"),
+  summarize_geo(tract_summary, "New England")) |>
+  select(geography, pct_white:pct_bach) |>
+  mutate(geography = factor(geography, levels = geo_order)) |>
+  arrange(geography) 
+
+## format in gt
+gt_tbl <- summary_tbl |>
+  gt(rowname_col = "geography") |>
+  tab_stubhead(label = "Geography") |>
+  tab_spanner(label = "Race/Ethnicity (%)",
+    columns = c(pct_white, pct_black, pct_hisp, pct_asn, pct_native))|>
+  tab_spanner(label = "Socioeconomic (%)",
+    columns = c(pct_fpl, pct_bach)) |>
+  cols_label(
+    pct_white  = "White",
+    pct_black  = "Black",
+    pct_hisp   = "Hispanic",
+    pct_asn    = "Asian",
+    pct_native = "American Indian/Alaska Native",
+    pct_fpl    = "Below 1.5x Federal Poverty Level",
+    pct_bach   = "Bachelor's Degree or Higher") |>
+  fmt_number(columns = all_of(summary_vars), decimals = 1, pattern = "{x}%") 
+
+gtsave(gt_tbl, "~/Documents/GitHub/Teaching/es-314_F2026/SOE_Report_F2026/Student Coding/Mariah/geography_summary.docx")
+```
+
