@@ -626,7 +626,14 @@ p_emissions <- ggplot(emissions, aes(year, million_tonnes)) +
     expand = expansion(mult = c(0, 0.04))
   ) +
   labs(x = "Year", y = "Annual emissions (million metric tons)", color = NULL) +
-  base_theme
+  base_theme +
+  theme(
+    # With expand = 0, the first and last years sit on the panel edges, so half
+    # of each label hangs outside the panel. Extra right margin keeps "2020" from
+    # being clipped; extra panel spacing separates "2022" from "2012".
+    plot.margin = margin(t = 5.5, r = 18, b = 5.5, l = 5.5),
+    panel.spacing.x = unit(1.5, "lines")
+  )
 
 save_figure(p_emissions, "co2_methane_regional", width = 10.5, height = 4.6)
 
