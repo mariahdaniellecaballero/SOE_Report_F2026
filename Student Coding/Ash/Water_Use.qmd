@@ -1,0 +1,258 @@
+---
+title: "water-use"
+author: "Ash Huesca Lagunes"
+format: typst
+editor: visual
+---
+
+# Water use bar chart in MA
+
+To make this bar chart I followed this tutorial: https://water.usgs.gov/nwaa-data/tutorials/code/state-bar-graph-water-use/ 
+I will try to change it so it includes the 
+3 most common types of water use (crop irrigation, 
+public use and thermoelectric power)
+
+# Set up and theme
+
+```{r}
+library(nhdplusTools)
+library(tigris)
+library(sf)
+library(ggplot2)
+library(scales)
+library(lubridate, warn.conflicts = FALSE)
+library(dplyr, warn.conflicts = FALSE)
+library(tidyr, warn.conflicts = FALSE)
+library(tidyverse)
+library(sysfonts)
+library(showtext)
+# load httr for handling HTTP requests
+library(httr)
+
+# Adjust global options for plot sizing
+options(repr.plot.width=14, 
+        repr.plot.height=12) 
+
+# colors 
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
+
+## add fonts
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+# ggplot theme
+theme_soe <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      legend.position  = "bottom",
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+```
+
+# Data download
+## Water withdrawal datasets
+
+```{r}
+
+# Specify the desired state with
+# its 2-letter ANSI abbreviation
+state_id <- 'MA'
+
+# Specify your desired CSV files
+BASE_URL <- 'https://water.usgs.gov/nwaa-data/data-file-directory?path=data/'
+csv_folders <- c('water-use/wu-irrigation-wd/irrwdtot/',
+                 'water-use/wu-public-supply-wd/pswdtot/',
+                 'water-use/wu-thermoelectric/tewdftot/')
+csv_files <- c('irrwdtot_wu-irrigation-wd_CONUS_200001-202012_wide.csv',
+             'pswdtot_wu-public-supply-wd_CONUS_200001-202012_wide.csv',
+             'tewdftot_wu-thermoelectric_CONUS_200801-202012_wide.csv')
+
+for (i in seq_along(csv_folders)) {
+  csv_folder <- csv_folders[i]
+  csv_file <- csv_files[i]
+  cat(sprintf('File URL: %s\n', paste0(BASE_URL, csv_folder, csv_file)))
+  cat(sprintf('CSV file to be saved: %s\n', csv_file))
+}
+
+for (i in seq_along(csv_folders)) {
+  csv_folder <- csv_folders[i]
+  csv_file <- csv_files[i]
+  
+  # Create the full URL for the file
+  file_url <- paste0(BASE_URL, csv_folder, csv_file)
+  
+  tryCatch({
+    # Send a GET request to download the file
+    # The CONUS files are large and may exceed the timeout 
+    # period - adjust as needed
+    response <- httr::GET(file_url, httr::timeout(3000))
+    
+    # Check for a successful response
+    httr::stop_for_status(response)
+      
+    # Open a connection to save the file
+    con <- file(csv_file, "wb")
+    
+    # Save the content to a file with the same name
+    writeBin(content(response, "raw"), csv_file)
+    close(con)  # Close the file connection
+    cat(sprintf("File '%s' downloaded and saved successfully.\n", 
+                csv_file))
+  }, error = function(err) {
+     # If the status code indicates an error, print the error message
+    if (grepl("HTTP", conditionMessage(err))) {
+      cat(sprintf("HTTP error occurred: %s\n", conditionMessage(err)))
+    } else {
+      cat(sprintf("An error occurred: %s\n", 
+                  conditionMessage(err)))
+    }
+  })
+}
+
+```
+
+## HUC12 basins IDs
+```{r}
+
+# Define base USGS GeoServer API base URL
+GS_BASE_URL <- 'https://api.water.usgs.gov/geoserver/wmadata/ows'
+
+# Define GeoServer API call parameters
+# to return all HUC12 IDs in the specified state
+params <- list(
+  service = 'WFS',
+  request = 'GetFeature',
+  version = '1.0.0',
+  typename = 'feature:wbd12_20201006',
+  propertyname = 'huc12',
+  outputformat = 'csv',
+  cql_filter = sprintf('states like \'%s\'', state_id)  # Completely within
+)
+
+# Create the GeoServer API URL using URL encoding
+gs_api_url <- httr::modify_url(GS_BASE_URL, query = params)
+
+# Create the CSV file name
+huc12s_csv_file <- 'wbd12_20201006.csv'
+
+# Print the constructed URL and file name
+cat(sprintf('GeoServer API URL: %s \nCSV file to be saved: %s\n', 
+            gs_api_url, 
+            huc12s_csv_file))
+
+# Use httr package to download the HUC12 IDs
+tryCatch({
+  response <- httr::GET(gs_api_url, stream = TRUE)
+
+  # Check for a successful response
+  httr::stop_for_status(response)
+
+  # Open a connection to save the file
+  con <- file(huc12s_csv_file, "wb")
+  
+  # Write the content to a file in chunks
+  writeBin(content(response, "raw"), con)
+  
+  close(con)  # Close the file connection
+  cat(sprintf("File downloaded successfully: %s\n", huc12s_csv_file))
+  
+}, error = function(err) {
+  if (grepl("HTTP", conditionMessage(err))) {
+    cat(sprintf("HTTP error occurred: %s\n", conditionMessage(err)))
+  } else {
+    cat(sprintf("An error occurred: %s\n", conditionMessage(err)))
+  }
+})
+
+# Read the CSV file into a dataframe
+# Specify that the "huc12_id" is a character column 
+# to retain leading zeroes
+state_huc12s <- read.csv(huc12s_csv_file, 
+               colClasses = c("huc12"="character"))
+
+```
+# Filter data
+```{r}
+
+# Read the CSV file of irrigation withdrawal data
+# into a dataframe
+irrwd <- read.csv(csv_files[1], check.names = FALSE)
+
+# Only keep the columns corresponding to
+# HUC12 IDs within the specified state
+irrwd <- irrwd %>%
+  dplyr::select(year_month, dplyr::all_of(names(irrwd)[names(irrwd) %in% state_huc12s$huc12]))
+
+# Read the CSV file of public supply withdrawal data
+# into a dataframe
+pswd <- read.csv(csv_files[2], check.names = FALSE)
+
+# Only keep the columns corresponding to
+# HUC12 IDs within the specified state
+pswd <- pswd %>%
+  dplyr::select(year_month, dplyr::all_of(names(pswd)[names(pswd) %in% state_huc12s$huc12]))
+
+# Read the CSV file of thermoelectric power withdrawal data
+# into a dataframe
+tewd <- read.csv(csv_files[3], check.names = FALSE)
+
+# Only keep the columns corresponding to
+# HUC12 IDs within the specified state
+tewd <- tewd %>%
+  dplyr::select(year_month, dplyr::all_of(names(tewd)[names(tewd) %in% state_huc12s$huc12]))
+
+```
+
+# Merge dataframes
+```{r}
+
+# Transform the irrigation dataframe from wide to long
+irr <- irrwd %>%
+  tidyr::pivot_longer(cols = -year_month,  # Exclude year_month from pivoting 
+                      names_to = "huc12_id", 
+                      values_to = "irr_mgd")
+
+# Transform the public supply dataframe from wide to long
+ps <- pswd %>%
+    tidyr::pivot_longer(cols = -year_month,  # Exclude year_month from pivoting  
+                 names_to = "huc12_id", 
+                 values_to = "ps_mgd")
+
+# Transform the public supply dataframe from wide to long
+te <- tewd %>%
+    tidyr::pivot_longer(cols = -year_month,  # Exclude year_month from pivoting  
+                 names_to = "huc12_id", 
+                 values_to = "te_mgd")
+
+# Merge all data dataframes together
+wtwd <- merge(irr, ps, te)
+
+# Uncomment below to preview the first 10 
+# rows of the dataframe
+head(df, 10)
+
+```
+

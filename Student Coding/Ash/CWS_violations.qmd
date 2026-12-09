@@ -1,0 +1,224 @@
+---
+title: "CWS_violations"
+author: "Ash Huesca Lagunes"
+format: typst
+editor: visual
+---
+
+I followed Dr. Caballero's instructions outlined in the "Final analysis"
+document to create this figure
+
+## Set-up
+```{r}
+#| label: load packages and set directory
+#| message: false
+#| warning: false
+
+# load packages 
+install.packages("pacman")
+library(pacman)
+p_load(tidyverse,
+       NatParksPalettes,
+       showtext,
+       lubridate, 
+       readxl,
+       knitr,
+       gt,
+       scales,
+       units,
+       RColorBrewer,
+       rprojroot,
+       janitor,
+       glue,
+       hrbrthemes, 
+       eia, 
+       biscale, 
+       tigris, 
+       foreign,
+       patchwork, 
+       FedData, 
+       sf, 
+       terra, 
+       ggpubr
+)
+```
+
+# Theme
+```{r}
+library(tidyverse)
+library(sysfonts)
+library(showtext)
+
+# colors 
+soe_colors <- c(
+  red    = "#DD5A54",
+  blush  = "#EDBFB2",
+  orange = "#EC940C",
+  blue   = "#608ED8",
+  olive  = "#737F2E",
+  forest = "#283523"
+)
+soe_palette <- unname(soe_colors)
+
+## add fonts
+font_add_google("Fraunces", "Fraunces")
+font_add_google("Manrope", "Manrope")
+showtext_auto()
+showtext_opts(dpi = 300)
+
+# ggplot theme
+theme_soe <- function(base_size = 12) {
+  theme_minimal(base_size = base_size, base_family = "Manrope") +
+    theme(
+      text             = element_text(color = soe_colors["forest"]),
+      plot.title       = element_text(family = "Fraunces", face = "bold",
+                                      size = rel(1.4)),
+      plot.subtitle    = element_text(face = "italic", size = rel(1.1)),
+      axis.title       = element_text(face = "bold"),
+      legend.position  = "bottom",
+      panel.grid.minor = element_blank(),
+      panel.border     = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.background = element_rect(color = soe_colors["forest"],
+                                      fill = NA, linewidth = 0.6),
+      strip.text       = element_text(family = "Fraunces", face = "bold",
+                                      color = soe_colors["forest"])
+    )
+}
+theme_set(theme_soe())
+```
+
+# Define region
+
+```{r}
+#| label: set county, state, and epa region
+#| message: false
+#| warning: false
+
+# set region here!
+region <- c("CT", "ME", "MA", "NH", "RI", "VT")
+
+# set region state labels here! 
+region_state_labels <- c("Connecticut", "Maine", "Massachusetts", "New Hampshire", "Rhode Island", "Vermont")
+
+# set region label here
+region_label <- "USEPA Region 1"
+
+# set state here!
+state_abb <- "MA"
+
+# set state label here!
+state_label <- "Massachusetts"
+
+# set county here! 
+county <- "Norfolk"
+
+# set county label here!
+county_label <- "Norfolk County"
+```
+
+# Figure
+```{r}
+#| label: Drinking water figure
+#| message: false
+#| warning: false
+
+
+# create function to read in data, filter for dates and HB violations
+build_violation_figure <- function(region, region_label,
+                                   state_abb, state_label,
+                                   violations_path = "data/SDWA/SDWA_VIOLATIONS_ENFORCEMENT.csv",
+                                   pws_path = "data/SDWA/SDWA_PUB_WATER_SYSTEMS.csv") {
+  
+  violations <- read_csv(violations_path) |>
+    select(PWSID, VIOLATION_ID, IS_HEALTH_BASED_IND, VIOL_FIRST_REPORTED_DATE) |>
+    unique() |>
+    mutate(VIOL_FIRST_REPORTED_DATE = mdy(VIOL_FIRST_REPORTED_DATE)) |>
+    filter(between(VIOL_FIRST_REPORTED_DATE, as.Date("2019-01-01"), as.Date("2025-12-31"))) |>
+    mutate(IS_HEALTH_BASED_IND = as.factor(IS_HEALTH_BASED_IND)) |>
+    filter(IS_HEALTH_BASED_IND == "Y") |>
+    group_by(PWSID) |>
+    summarise(total_hb_viol = n(), hb_presence = if_else(total_hb_viol > 0, 1, 0), .groups = "drop")
+  
+  cws <- read_csv(pws_path) |>
+    filter(PWS_TYPE_CODE == "CWS", PWS_ACTIVITY_CODE == "A") |>
+    select(PWSID, PWS_NAME, PRIMACY_AGENCY_CODE, PWS_ACTIVITY_CODE, POP_CAT_5_CODE) |>
+    unique() |>
+    filter(!PRIMACY_AGENCY_CODE %in% c("AP", "AS", "BC", "PQ", "QC", "ON", "GU", "VI", "MP",
+                                       "01","02","03","04","05","06","07","08","09","10")) |>
+    filter(!is.na(PRIMACY_AGENCY_CODE))
+  
+  US_CWS <- cws |>
+    left_join(violations, by = "PWSID") |>
+    mutate(hb_presence = ifelse(is.na(hb_presence), 0, hb_presence))
+  
+  # helper: overall violation-rate summary for any subset of states
+  summarise_systems <- function(data, label) {
+    data |>
+      summarise(total_syst_viol = sum(hb_presence),
+                total_systems   = n(),
+                perc_sys_w_viol = total_syst_viol / total_systems) |>
+      mutate(unit = label)
+  }
+  
+  # helper: violation breakdown by population-served category
+  summarise_by_pop_cat <- function(data, denom, label) {
+    data |>
+      group_by(POP_CAT_5_CODE) |>
+      summarise(no_sys_viol = sum(hb_presence), total_sys = n(),
+                perc_viol = no_sys_viol / denom, .groups = "drop") |>
+      mutate(unit = label)
+  }
+  
+  US_total     <- summarise_systems(US_CWS, "United States")
+  region_total <- summarise_systems(filter(US_CWS, PRIMACY_AGENCY_CODE %in% region), region_label)
+  state_total  <- summarise_systems(filter(US_CWS, PRIMACY_AGENCY_CODE %in% state_abb), state_label)
+  
+  total_sys_perc <- bind_rows(US_total, region_total, state_total) |>
+    mutate(unit = factor(unit, levels = c("United States", region_label, state_label)))
+  
+  US_viol     <- summarise_by_pop_cat(US_CWS, US_total$total_syst_viol, "United States")
+  region_viol <- summarise_by_pop_cat(filter(US_CWS, PRIMACY_AGENCY_CODE %in% region),
+                                      region_total$total_syst_viol, region_label)
+  state_viol  <- summarise_by_pop_cat(filter(US_CWS, PRIMACY_AGENCY_CODE %in% state_abb),
+                                      state_total$total_syst_viol, state_label)
+  
+  all_viol <- bind_rows(US_viol, region_viol, state_viol) |>
+    mutate(unit = factor(unit, levels = c("United States", region_label, state_label))) |>
+    left_join(total_sys_perc, by = "unit") |>
+    mutate(pop_cat = factor(POP_CAT_5_CODE, levels = c("1","2","3","4","5"),
+                            labels = c("<=500","501-3,300","3,301-10,000",
+                                       "10,001-100,000",">100,000")),
+           total_perc = round((perc_viol * perc_sys_w_viol) * 100, 1),
+           perc_systems_w_viol = round(perc_sys_w_viol * 100, 1))
+  
+  p <- all_viol |>
+    ggplot(aes(fill = pop_cat, y = total_perc / 100, x = unit)) +
+    geom_bar(position = "stack", stat = "identity") +
+    scale_fill_manual(values = c("#DD5A54","#EDBFB2", "#EC940C","#608ED8","#737F2E"), name = "Population Served") +
+    scale_y_continuous(labels = percent) +
+    labs(x = "", y = "Percent of Systems with Health-Based Violation(s)") +
+    theme(legend.position = "bottom")
+  
+  list(plot = p, data = all_viol)
+}
+
+# run function 
+viol <- build_violation_figure(region, region_label, state_abb, state_label)
+
+  
+# plot!
+p <- viol$plot
+
+## save 
+ggsave(
+  filename = "Figures/hb_drinking_water.png", 
+  plot = p, 
+  width = 8,
+  height = 6, 
+  units = "in", 
+  dpi = 300
+)
+
+```
+
