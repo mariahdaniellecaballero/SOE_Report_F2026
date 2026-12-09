@@ -213,31 +213,20 @@ cev_t |> opt_table_font('Manrope')
 
 #Voter Turnout
 ```{r}
-us_vot <- get_chrr_measure_data(
+us_vot <- read_csv('ec data/Turnout_2024G_v0.4.csv') |> subset(select = c(VAP_TURNOUT_RATE, STATE_ABV)) 
+
+state_vot_avg <- us_vot |> filter(STATE_ABV %in%  c("US", "MA", "ME", "NH", "RI", "VT", "CT"))
+
+county_vot <- get_chrr_measure_data(
   geography = "county",
   measure = 177,
   release_year = 2024)
 
-us_vot <- us_vot |> subset(select = -c(numerator,denominator,ci_low,ci_high))
+county_vot <- county_vot |> subset(select = -c(numerator,denominator,ci_low,ci_high))
 
-us_vot$fips <- paste(us_vot$state_fips,us_vot$county_fips)
+county_vot$fips <- paste(county_vot$state_fips,county_vot$county_fips)
 
-us_vot_avg <- data.frame(
-  Geo = c("U.S."),
-  vot = c(mean(us_vot$raw_value, na.rm = TRUE)))
-
-
-ne_vot <- get_chrr_measure_data(
-  geography = "state",
-  measure = 177,
-  release_year = 2024
-) |> filter(state_fips %in%  c("25", "09", "23", "33", "50", "44")
-            )|> subset(select = -c(numerator,denominator,ci_low,ci_high))
-
-county_vot <- us_vot
 county_vot <- county_vot |> filter(state_fips == "25") 
-
-ne_vot$fips <- paste(ne_vot$state_fips,ne_vot$county_fips)
 county_vot$fips <- paste(county_vot$state_fips,county_vot$county_fips)
 
 county_vot$fips <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
@@ -246,24 +235,15 @@ county_vot$county_fips <- NULL
 county_vot <- county_vot %>% rename_at('fips', ~'Geo')
 county_vot <- county_vot %>% rename_at('raw_value', ~'vot')
 
+state_vot_avg <- state_vot_avg %>% rename_at('VAP_TURNOUT_RATE', ~'vot')
+state_vot_avg <- state_vot_avg %>% rename_at('STATE_ABV', ~'Geo')
+state_vot_avg$vot = as.numeric(gsub("\\%", "", state_vot_avg$vot))
+state_vot_avg <- state_vot_avg %>%
+    mutate(Geo = recode(Geo, 'US' = 'U.S.'))
 
-ne_vot$state_fips <- convert_fips_to_names(c("25", "09", "23", "33", "50", "44"), geo_header = "STATE")
-ne_vot$county_fips <- NULL
-ne_vot$fips <- NULL
-ne_vot <- ne_vot %>% rename_at('state_fips', ~'fips')
-ne_vot <- ne_vot %>% rename_at('fips', ~'Geo')
-ne_vot <- ne_vot %>% rename_at('raw_value', ~'vot')
+#scalar_vot <- bind_rows(county_vot, state_vot_avg)
 
-
-ne_vot <- bind_rows(us_vot_avg, ne_vot)
-
-scalar_vot <- bind_rows(county_vot, ne_vot)
-
-scalar_vot$fips <- stringr::str_replace_all(scalar_vot$fips, "\\s+", "")
-
-scalar_vot <- bind_rows(state_vot, county_vot, us_vot_avg)
-
-
+#scalar_vot$fips <- stringr::str_replace_all(scalar_vot$fips, "\\s+", "")
 ```
 
 #Registration Rate
@@ -352,33 +332,12 @@ scalar_p <- bind_rows(ne_p, us_p, ma_pcount)
 
 ```
 
-#Volunteer Rate
-```{r}
-vr <- read_csv('ec data/CivicIndex.csv')
-vr <- vr %>% rename_at('Volunteer rate (percent)', ~'vr') 
-vr <- vr|> subset(select = c(vr,FIPS,Abbr))
-
-state_vr <- data.frame(
-  Geo = c('United States'),
-  vr = c(mean(vr$vr, na.rm = TRUE)))
-
-ne_vr <- vr |> filter(Abbr %in%  c("MA","CT","ME","NH","VT","RI"))
-ne_vr$FIPS <- NULL
-
-ne_vr <- summarise(ne_vr, vr = mean(vr), .by = Abbr)
-ne_vr <- ne_vr %>% rename_at('Abbr', ~'Geo') 
-
-state_vr <- bind_rows(state_vr, ne_vr)
-
-
-```
-
-#Data Visualization [OLD] Fig. 1
+#Data Visualization [USE] Fig. 1
 ```{r}
 #us_ce = state_vr, state_vot, state_rr barchart
 #county_ce = ma_pcount, county_vot, county_rr bubblechart
 
-us_ce <- merge(ne_vot, ne_rr, by = "Geo")
+us_ce <- merge(state_vot_avg, ne_rr, by = "Geo")
 
 us_ce <- summarise(us_ce, vot = mean(vot), rr = mean(rr), .by = Geo)
 
@@ -390,16 +349,12 @@ barcty_ce <- merge(county_rr, county_vot, by = "Geo")
 
 #formatting decimals to percentages
 us_ce$rr <- us_ce$rr * 100
-us_ce$vot <- us_ce$vot * 100
-
 
 us_ce <- us_ce |> 
   pivot_longer(
     cols = c(vot:rr),
     names_to = "indic",
     values_to = "Percentage") 
-us_ce <- us_ce %>%
-    mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
 ```
 
 #States Graph
@@ -414,7 +369,7 @@ us_ce <- us_ce %>%
   geom_bar(stat = 'identity', position = 'dodge', width = 0.75) +
   scale_fill_manual(values = c("#608ED8", "#EC940C"), name = "Engagement Measure", labels = c("Voter Registration Rate ", "Voter Turnout "))+
   labs(x = "Geography", y = "Percentage of Population") +
-    theme(text = element_text(size = 6), legend.text = element_text(size = 3, hjust = 0.5), legend.title = element_text(size = 5, face = "bold"))
+    theme(text = element_text(size = 8), legend.text = element_text(size = 6, hjust = 0.5), legend.title = element_text(size = 6, face = "bold"))
 
 ```
 
@@ -436,7 +391,7 @@ ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) +
   geom_bar(stat = 'identity', position = 'dodge', width = 0.75) +
   scale_fill_manual(values = c("#608ED8", "#EC940C"), name = "Engagement Measure", labels = c("Voter Registration Rate", "Voter Turnout"))+
   labs(x = "Geography", y = "Percentage of Population") +
-    theme(text = element_text(size = 6), legend.text = element_text(size = 4, hjust = 0.25), legend.title = element_text(face = "bold"), axis.title.y = element_text(size = 5), axis.text.x = element_text(size = 4, angle = 90, hjust = 1), axis.title.x = element_text(size = 5))
+    theme(text = element_text(size = 6), legend.text = element_text(size = 6, hjust = 0.5), legend.title = element_text(size = 6, face = "bold"), axis.title.y = element_text(size = 7), axis.text.x = element_text(size = 6, angle = 65, hjust = 1), axis.title.x = element_text(size = 8))
 
 
 ```
@@ -485,11 +440,11 @@ ggplot(ce_bar, aes(x = Geo, y = value, fill = indicator)) +
 ```{r}
 nce_sf <- read_sf("ec data/counties/COUNTIESSURVEY_POLYM_GENCOAST.shp") 
 cty_latlon <- read.csv("ec data/census_xy/cty_latlon.csv")
+#See censuslatlon.qmd for coding of cty_latlon.csv
 
 
 nce_sf <- merge(nce_sf, cty_latlon, by = "FIPS_STCO")
-nce_sf <- nce_sf %>% rename_at('INTPTLAT', ~'lat')
-nce_sf <- nce_sf %>% rename_at('INTPTLON', ~'lon')
+
 nce_sf <- nce_sf %>% rename_at('NAMELSAD', ~'Geo')
 nce_sf <- nce_sf |>
   st_transform(6491)
@@ -512,16 +467,22 @@ ce_var_legend <- bi_legend(
 
 nce_pt <- nce_sf |> st_centroid()
 
+new <- set_theme(theme_soe())
+set_theme(new)
+
+
+
 ce_cty_map <- ggplot() +
   geom_sf(
     data = ce_bivar, aes(fill = bi_class),
     color = "white", size = 0.1, show.legend = FALSE) + 
   geom_sf(
     data = nce_pt, aes(size = protest),
-    color = 'black') + labs(size = 'Protests per 10,000 residents') +
-  #theme(legend.title = element_text(size = 5)) +
+    color = 'black') + labs(size = 'Protests per 10,000 Residents') +
   bi_scale_fill(pal = votrr_pal, dim = 3) +
   bi_theme() 
+
+ce_cty_map <- ce_cty_map + theme(legend.title = element_text(size = 5), legend.text = element_text(size = 5), legend.direction = "vertical")
 
 ggdraw() +
   draw_plot(ce_cty_map) + 
