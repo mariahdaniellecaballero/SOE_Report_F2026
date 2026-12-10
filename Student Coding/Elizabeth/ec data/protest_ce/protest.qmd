@@ -44,15 +44,19 @@ library(stringr)
 us_protest <- read_csv('ccc_compiled_20212024.csv') |> subset(
   select = c(state, fips_code)) |> 
   group_by(state) 
+#Data Source: https://dataverse.harvard.edu/dataverse/crowdcountingconsortium/
 
 us_pcount <- us_protest |> count(state, sort = TRUE)
 
-state_pop <- read_sheet("https://docs.google.com/spreadsheets/d/1QMbh8F_GFE7wGrPIhgh0LVQjNnyoFL3wAh8dPinaO5o/edit?usp=sharing")
+state_popn <- read_csv('LiteracyRates - State (1).csv') |> subset.data.frame(select = c(grpName,FIPS_code, State, POP), na.rm = TRUE) |> filter(grpName %in%  c('all')) 
+state_popn$grpName <- NULL
+state_popn <- state_popn %>% rename_at('State', ~'state')
 
-us_pcount <- inner_join(us_pcount, state_pop, by = "state"
-                          ) |> mutate(protest = (n/pop)*10000
+us_pcount <- inner_join(us_pcount, state_popn, by = "state"
+                          ) 
+us_pcount <- us_pcount|> mutate(protest = (n/POP)*10000
                                       ) 
-#protest colmn = number of protests per 10,000 people over course of four years
+#protest colmn = number of protests per 10,000 people over course of 2021-2024
 
 ma_pcount <- filter(us_protest, state == 'MA'
                     ) |> group_by(fips_code) |> count(fips_code, sort = TRUE)
@@ -71,11 +75,11 @@ fips_pop$fips_code <- stringr::str_replace_all(fips_pop$fips_code, "\\s+", "")
 ma_pcount <- inner_join(ma_pcount, fips_pop, by = "fips_code"
                           ) |> mutate(protest = (n/raw_value)*10000
                                       ) 
-#protest colmn = number of protests per 10,000 people over course of four years
+#protest colmn = number of protests per 10,000 people over course of 2021-2024
 
 ma_pcount <- dplyr::select(ma_pcount, !c(n, state_fips, county_fips, raw_value))
 
-us_pcount <- dplyr::select(us_pcount, !c(n, pop))
+us_pcount <- dplyr::select(us_pcount, !c(n, POP))
 
 write.csv(ma_pcount, "ma_pcount.csv")
 write.csv(us_pcount, "us_pcount.csv")
