@@ -203,7 +203,6 @@ cev_t <- gt(cev) %>% fmt_percent(columns = Rate, decimals = 1)
 cev_t |> opt_table_font('Manrope')
 
   theme_soe()
-#?how do I make the table on theme/pretty
 ```
 
 
@@ -240,10 +239,6 @@ state_vot_avg <- state_vot_avg %>% rename_at('STATE_ABV', ~'Geo')
 state_vot_avg$vot = as.numeric(gsub("\\%", "", state_vot_avg$vot))
 state_vot_avg <- state_vot_avg %>%
     mutate(Geo = recode(Geo, 'US' = 'U.S.'))
-
-#scalar_vot <- bind_rows(county_vot, state_vot_avg)
-
-#scalar_vot$fips <- stringr::str_replace_all(scalar_vot$fips, "\\s+", "")
 ```
 
 #Registration Rate
@@ -310,16 +305,16 @@ scalar_rr <- scalar_rr %>%
 
 #Protest
 ```{r}
-#See protest.qmd file for protest data analysis and coding
+#See protest.qmd file in protest_ce folder for protest data analysis and coding
 
-ma_pcount <- read_csv('ec data/ma_pcount.csv')
+ma_pcount <- read_csv('ec data/protest_ce/ma_pcount.csv')
 ma_pcount$...1 <- NULL
 ma_pcount <- ma_pcount %>%
               separate(fips_code, into = c("State", "Geo"), sep = 2)
 ma_pcount$Geo <- convert_fips_to_names(c("001", "003", "005", "007", "009", "011", "013","015","017","019","021","023","025","027"), states = c("MA"), geo_header = "COUNTY")
 ma_pcount$State <- NULL
 
-us_pcount <- read_csv('ec data/us_pcount.csv')
+us_pcount <- read_csv('ec data/protest_ce/us_pcount.csv')
 us_p <- data.frame(
   Geo = c('United States'),
   protest = c(mean(us_pcount$protest, na.rm = TRUE)))
@@ -395,45 +390,6 @@ ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) +
 
 
 ```
-#Data Visualization - Scalar Graph [ALT] Fig. 1
-```{r}
-## prep data for visualizing
-
-ce_bar <- merge(scalar_rr, scalar_vot, by = "Geo")
-
-ce_bar$rr <- ce_bar$rr *100
-ce_bar$vot <- ce_bar$vot *100
-
-ce_bar <- ce_bar |> 
-  mutate(geography = case_when(
-    Geo %in%c("MA", "ME", "NH", "RI", "VT", "CT", "U.S.") ~  "State", 
-    .default = "County")) |> 
-  pivot_longer(
-    cols = c('rr':'vot'),
-    names_to = "indicator",
-    values_to = "value") |>
-  mutate(Geo = str_remove(Geo, " County$")) |> 
-   mutate(geography = factor(geography, levels = c("County", "State"))) |> 
-    arrange(geography, Geo) |> 
-   mutate(Geo = factor(Geo, levels = unique(Geo))) 
-
-## plot 
-ggplot(ce_bar, aes(x = Geo, y = value, fill = indicator)) +
-  geom_col() +
-  facet_wrap2(~ geography, scales = "free_y", ncol = 3) +
-  facetted_pos_scales(
-    y = list(
-      geography == "County" ~
-        scale_y_continuous(breaks = c(50000, 100000, 150000),
-                           labels = scales::comma,
-                           expand = expansion(mult = c(0, 0.02))))) + 
-  scale_fill_manual(values = c("vot" = "#608ED8",
-                               "rr" = "#EC940C")) +
-  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
-  labs(x = NULL, y = NULL, fill = "Geography") +
-  theme(axis.text.x = element_text(angle = 70, hjust = 1, size = 3.5), axis.text.y = element_text(size = 4),
-    strip.text = element_text(face = "bold", size = 5)) 
-```
 
 
 #County CE Choropleth
@@ -441,7 +397,6 @@ ggplot(ce_bar, aes(x = Geo, y = value, fill = indicator)) +
 nce_sf <- read_sf("ec data/counties/COUNTIESSURVEY_POLYM_GENCOAST.shp") 
 cty_latlon <- read.csv("ec data/census_xy/cty_latlon.csv")
 #See censuslatlon.qmd for coding of cty_latlon.csv
-
 
 nce_sf <- merge(nce_sf, cty_latlon, by = "FIPS_STCO")
 
@@ -466,11 +421,6 @@ ce_var_legend <- bi_legend(
   size = 3)
 
 nce_pt <- nce_sf |> st_centroid()
-
-new <- set_theme(theme_soe())
-set_theme(new)
-
-
 
 ce_cty_map <- ggplot() +
   geom_sf(
@@ -615,6 +565,7 @@ scalar_ln$tr_out <- (scalar_ln$Outlets / (scalar_ln$POP / 10000))
 ```{r}
 
 scalar_lr <- scalar_lr |> mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
+scalar_lvbb$lv <- scalar_lvbb$lv /10000 
 scalar_lvbb <- scalar_lvbb |> mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
 scalar_soc <- scalar_soc |> mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
 
@@ -626,7 +577,7 @@ civa <- civa |> inner_join((scalar_soc),by = join_by(Geo))
 civa <- civa %>% rename_at('tr_out', ~'Local News Outlets per 10,000 residents')
 civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
 civa <- civa %>% rename_at('bb', ~'Percent of households with broadband')
-civa <- civa %>% rename_at('lv', ~'Library visits per 10,000 residents')
+civa <- civa %>% rename_at('lv', ~'Library visits per resident')
 ```
 
 
@@ -650,7 +601,8 @@ civa_bar <- civa |>
     arrange(geography, Geo) |> 
    mutate(Geo = factor(Geo, levels = unique(Geo))) 
 civa_bar <- civa_bar |> mutate(indicator = recode(indicator,
-                                                  'Library visits per 10,000 residents' = 'Library visits \n\n  per 10,000 residents'))
+                                                  'Local News Outlets per 10,000 residents' = 'Local News Outlets \n\n  per 10,000 residents')) |> mutate(indicator = recode(indicator,
+                                                  'Percent of households with broadband' = 'Percent of households \n\n with broadband'))
 
     
 ## plot 
@@ -659,7 +611,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
   facet_wrap2(~ indicator, scales = "free_y", ncol = 3) +
   facetted_pos_scales(
     y = list(
-      indicator == "Library visits per 10,000 residents" ~
+      indicator == "Library visits per resident" ~
         scale_y_continuous(breaks = c(50000, 100000, 150000),
                            labels = scales::comma,
                            expand = expansion(mult = c(0, 0.02))))) + 
@@ -668,7 +620,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
                                "U.S." = "#737F2E")) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
   labs(x = NULL, y = NULL, fill = "Geography") +
-  theme(axis.text.x = element_text(angle = 70, hjust = 1, size = 3.5), axis.text.y = element_text(size = 4),
+  theme(axis.text.x = element_text(angle = 75, hjust = 1, size = 3.6), axis.text.y = element_text(size = 3), legend.title = element_text(size = 6, face ="bold"), legend.text = element_text(size = 6),
     strip.text = element_text(face = "bold", size = 5)) 
   
 ```
@@ -679,7 +631,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
 
 ej <- readxl::read_excel('~/soe/SOE_Report_F2026/Student Coding/Elizabeth/ec data/EJ Screening Summary Download.xlsx')
 ej <- ej %>% rename_at('City/town', ~'TOWN')
-ej <- ej %>% rename_at('Number of EJ Criteria met by at least one Block Group', ~'ejcrit')
+ej <- ej %>% rename_at('Percent of Population in EJ neighborhoods', ~'ejcrit')
 
 ej <- ej |> subset.data.frame(select = c(TOWN, ejcrit))
 ej <- mutate_all(ej, .funs=toupper)
@@ -696,7 +648,7 @@ ej <- merge(ej, twn_cty, by = 'TOWN')
 ej = ej %>% 
   mutate(ejcrit = as.double(ejcrit)) |> 
   group_by(COUNTY) %>%
-                   summarise(ejc = sum(ejcrit))
+                   summarise(ejc = mean(ejcrit))
 ```
 
 #County CE Indexing Visualization
@@ -734,9 +686,9 @@ ej_map <- ggplot() +
 ej_var_legend <- bi_legend(
   pal = custom_pal3,
   dim = 3,
-  xlab = "Civic Engagement",
-  ylab = "EJ Neighborhoods",
-  size = 4)
+  xlab = "Civic Engagement Measure",
+  ylab = "% of EJ Neighborhoods",
+  size = 3)
 
 
 ggdraw() +
