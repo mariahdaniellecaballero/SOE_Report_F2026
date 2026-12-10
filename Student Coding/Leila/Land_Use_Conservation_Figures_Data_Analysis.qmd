@@ -21,7 +21,8 @@ library(gt)
 library(webshot2)
 library(scales)
 library(terra)
-
+library(readxl)
+library(dplyr)
 # colors 
 
 soe_colors <- c(
@@ -182,7 +183,14 @@ ggplot(aes(
     place = "bottom",
     padding.x = grid::unit(1.5, "mm"),
     padding.y = grid::unit(2, "mm"), size = 20) +
-  scale_fill_manual(values = soe_palette) +
+  scale_fill_manual(values = soe_palette, labels = c(
+      "aqua_core" = "Aquatic",
+      "forest" = "Forest",
+      "pncc" = "Priority Natural Communities",
+      "rare_species"= "Rare Species Habitat",
+      "vernal_pool" = "Vernal Pool",
+      "wetland" = "Wetland"
+    )) +
   labs(fill = "BioMap Core Type")
 
 ggsave(
@@ -316,10 +324,17 @@ tree_map_norfolk <- tree_map_norfolk_df |>
     padding.y = grid::unit(2, "mm"),
     size = 20
   ) +
-  scale_fill_manual(values = soe_palette) +
+  scale_fill_manual(values = soe_palette,
+    labels = c(
+      "aqua_core" = "Aquatic",
+      "forest" = "Forest",
+      "pncc" = "Priority Natural Communities",
+      "rare_species"= "Rare Species Habitat",
+      "vernal_pool" = "Vernal Pool",
+      "wetland" = "Wetland"
+    )) +
   labs(
     title = "Protected BioMap Core Habitat in Norfolk County, MA",
-    caption = "Source: MassWildlife/The Nature Conservancy BioMap Tool (acessed through MassGIS,last updated Feb 2024 & Executive Office of Energy and Environmental Affairs (accessed through MassGIS, last updated July 2026)",
     fill = "BioMap Core Type")
 
 # save norfolk treemap
@@ -587,7 +602,7 @@ gt_protected_summary
 ## New Housing Consumption per Square Mile ("Development Pressure", 2016–2025)
 
 ```{r}
-# Get official land area (AREALAND) for all New England counties --------
+# Get official land area (AREALAND) for all New England counties 
 # New England state FIPS: CT (09), ME (23), MA (25), NH (33), RI (44), VT (50)
 
 ne_fips <- c("09", "23", "25", "33", "44", "50")
@@ -782,4 +797,54 @@ ggsave(
   dpi = 300,
   bg = "white"
 )
+```
+##Subsidized housing in norfolk vs all of MA
+Data accessed from (https://www.mass.gov/info-details/subsidized-housing-inventory-shi)
+
+```{r}
+
+# Load the Subsidized Housing Inventory data
+shi_data <- read_excel("SHI_2025_Update.xlsx", sheet = "SHI30Sep2025")
+
+# Grab the 28 municipalities in Norfolk County, MA
+norfolk_munis <- c(
+  "Avon", "Bellingham", "Braintree", "Brookline", "Canton", "Cohasset",
+  "Dedham", "Dover", "Foxborough", "Franklin", "Holbrook", "Medfield",
+  "Medway", "Millis", "Milton", "Needham", "Norfolk", "Norwood",
+  "Plainville", "Quincy", "Randolph", "Sharon", "Stoughton", "Walpole",
+  "Wellesley", "Westwood", "Weymouth", "Wrentham"
+)
+
+# Filter to Norfolk County and compute the subsidized housing share
+norfolk_summary <- shi_data |>
+  filter(Municipality %in% norfolk_munis) |>
+  summarise(
+    Municipalities_Matched = n(),
+    Total_SHI_Units = sum(SHI_Units, na.rm = TRUE),
+    Total_YearRound_Units = sum(`2020_Census_YearRound_Units`, na.rm = TRUE),
+    SHI_Share = Total_SHI_Units / Total_YearRound_Units,
+    SHI_Pct = round(SHI_Share * 100, 2)
+  )
+
+print(norfolk_summary)
+
+
+#all of MA
+
+# calculate statewide Massachusetts subsidized housing share
+ma_summary <- shi_data |>
+  filter(Municipality != "Totals") |>
+  summarise(
+    Municipalities_Included = n(),
+    Total_SHI_Units = sum(SHI_Units, na.rm = TRUE),
+    Total_YearRound_Units = sum(`2020_Census_YearRound_Units`, na.rm = TRUE),
+    SHI_Share = Total_SHI_Units / Total_YearRound_Units,
+    SHI_Pct = round(SHI_Share * 100, 2)
+  )
+
+print(ma_summary)
+
+
+```
+
 ```
