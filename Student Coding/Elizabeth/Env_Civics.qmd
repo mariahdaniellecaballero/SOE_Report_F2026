@@ -490,6 +490,7 @@ scalar_soc <- bind_rows(county_soc, ne_soc, us_soc_avg)
 
 scalar_soc <- scalar_soc %>% rename_at('raw_value', ~'Social Associations')
 
+us_soc <- NULL
 
 ```
 
@@ -558,7 +559,7 @@ scalar_ln <- merge(scalar_ln, scalar_popn, by = 'Geo')
 scalar_ln$tr_out <- (scalar_ln$Outlets / (scalar_ln$POP / 10000))
 ```
 
-#Per Capita Income
+#Household Median Income
 ```{r}
 scalar_inc <- read_csv('ec data/HDPulse_data_export.csv')
 
@@ -625,7 +626,7 @@ civa_bar <- civa |>
     Geo %in%c("U.S.") ~ "U.S.", 
     .default = "County")) |> 
   pivot_longer(
-    cols = c(`Local News Outlets per 10,000 residents`:`Social Associations`),
+    cols = c(`Local News Outlets per 10,000 residents`:inc),
     names_to = "indicator",
     values_to = "value") |>
   mutate(Geo = str_remove(Geo, " County$")) |> 
@@ -634,7 +635,9 @@ civa_bar <- civa |>
    mutate(Geo = factor(Geo, levels = unique(Geo))) 
 civa_bar <- civa_bar |> mutate(indicator = recode(indicator,
                                                   'Local News Outlets per 10,000 residents' = 'Local News Outlets \n\n  per 10,000 residents')) |> mutate(indicator = recode(indicator,
-                                                  'Percent of households with broadband' = 'Percent of households \n\n with broadband'))
+                                                  'Percent of households with broadband' = 'Percent of households \n\n with broadband')) |> mutate(indicator = recode(indicator,
+                                                  'inc' = 'Household Median \n\n Income'))
+
 
     
 ## plot 
@@ -643,7 +646,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
   facet_wrap2(~ indicator, scales = "free_y", ncol = 3) +
   facetted_pos_scales(
     y = list(
-      indicator == "Library visits per resident" ~
+      indicator == "indicator" ~
         scale_y_continuous(breaks = c(50000, 100000, 150000),
                            labels = scales::comma,
                            expand = expansion(mult = c(0, 0.02))))) + 
@@ -652,7 +655,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
                                "U.S." = "#737F2E")) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
   labs(x = NULL, y = NULL, fill = "Geography") +
-  theme(axis.text.x = element_text(angle = 75, hjust = 1, size = 3.6), axis.text.y = element_text(size = 3), legend.title = element_text(size = 6, face ), legend.text = element_text(size = 6),
+  theme(axis.text.x = element_text(angle = 75, hjust = 1, size = 3.6), axis.text.y = element_text(size = 3), legend.title = element_text(size = 6, face = 'bold'), legend.text = element_text(size = 6),
     strip.text = element_text(face = "bold", size = 5)) 
   
 ```
