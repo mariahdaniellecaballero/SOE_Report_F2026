@@ -1,0 +1,33 @@
+﻿Median Household Income for Massachusetts by County
+"All Races (includes Hispanic/Latino), Both Sexes, All Ages, 2020-2024"
+Sorted by Value
+
+County,FIPS,Dollars,Rank within US (of 3142 counties)
+"United States",00000,"80,734","N/A"
+"Massachusetts",25000,"103,960","2 of 52"
+"Hampden County",25013,"71,306","1,099"
+"Franklin County",25011,"74,907","847"
+"Berkshire County",25003,"76,013","777"
+"Bristol County",25005,"85,625","404"
+"Hampshire County",25015,"87,001","371"
+"Barnstable County",25001,"95,241","224"
+"Suffolk County",25025,"95,631","215"
+"Worcester County",25027,"95,939","210"
+"Essex County",25009,"101,883","155"
+"Plymouth County",25023,"114,201","73"
+"Dukes County",25007,"125,786","39"
+"Norfolk County",25021,"130,739","30"
+"Middlesex County",25017,"130,847","29"
+"Nantucket County",25019,"139,688","16"
+
+Suggested Citation:
+HDPulse: An Ecosystem of Health Disparities and Specific Populations Health Resources. National Institute on Minority Health and Health Disparities. Created 12/10/2026. Available from https://hdpulse.nimhd.nih.gov
+
+Notes:
+"NA: Data not available [http://hdpulse.nimhd.nih.gov/data/datanotavailable.html] for this combination of geography, cancer site, age, and race/ethnicity."
+
+"When list box options are disabled or greyed out, data are not available for that selection. [ https://hdpulse.nimhd.nih.gov/data/datanotavailable.html ]"
+
+Source: Demographic data provided by the Census Bureau (http://www.census.gov/) & the American Community Survey (http://www.census.gov/acs/www/).
+"For more information about Median Household Income, see the dictionary at http://hdpulse.nimhd.nih.gov/dictionary.php#median-household-income."
+"Median Incomes over 250,000 have been coded to 250,001 by the Census Bureau. [ http://www2.census.gov/acs2012_5yr/summaryfile/ACS_2008-2012_SF_Tech_Doc.pdf ]"

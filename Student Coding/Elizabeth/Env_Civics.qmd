@@ -556,8 +556,39 @@ scalar_popn <- scalar_popn |> mutate(Geo = recode(Geo, 'United States' = 'U.S.')
 
 scalar_ln <- merge(scalar_ln, scalar_popn, by = 'Geo')
 scalar_ln$tr_out <- (scalar_ln$Outlets / (scalar_ln$POP / 10000))
+```
+
+#Per Capita Income
+```{r}
+scalar_inc <- read_csv('ec data/HDPulse_data_export.csv')
+
+scalar_inc <- slice(scalar_inc, 5:19)
+scalar_inc <- scalar_inc %>% rename_at('Median Household Income for Massachusetts by County', ~'inc')
 
 
+scalar_inc[c('Geo', 'fip', 'inc1', 'inc2', 'rk')] <- str_split_fixed(scalar_inc$inc, ',', 5)
+scalar_inc <- subset.data.frame(scalar_inc, select = c('Geo', 'inc1', 'inc2'))
+scalar_inc$inc <- paste (scalar_inc$inc1, scalar_inc$inc2, sep = "", collapse = NULL, recycle0 = FALSE)
+
+scalar_inc <- subset.data.frame(scalar_inc, select = c('Geo', 'inc'))
+scalar_inc$inc <- as.numeric(scalar_inc$inc)
+
+us_inc <- read_csv('ec data/ACSinc.csv')
+us_inc <- us_inc |> 
+  pivot_longer(
+    cols = c('United States!!Estimate':'Vermont!!Estimate'),
+    names_to = "Geo",
+    values_to = "inc")
+us_inc$`Label (Grouping)` <- NULL
+us_inc <- us_inc |> mutate(Geo = recode(Geo, 'United States!!Estimate' = 'U.S.')) |>
+  mutate(Geo = recode(Geo, 'Connecticut!!Estimate' = 'CT')) |> 
+  mutate(Geo = recode(Geo, 'Massachusetts!!Estimate' = 'MA')) |> 
+  mutate(Geo = recode(Geo, 'New Hampshire!!Estimate' = 'NH')) |>
+  mutate(Geo = recode(Geo, 'Rhode Island!!Estimate' = 'RI')) |> 
+  mutate(Geo = recode(Geo, 'Maine!!Estimate' = 'ME')) |> 
+  mutate(Geo = recode(Geo, 'Vermont!!Estimate' = 'VT'))
+
+scalar_inc <- bind_rows(scalar_inc, us_inc)
 
 ```
 
@@ -578,6 +609,7 @@ civa <- civa %>% rename_at('tr_out', ~'Local News Outlets per 10,000 residents')
 civa <- civa %>% rename_at('Lit_A', ~'Literacy Score')
 civa <- civa %>% rename_at('bb', ~'Percent of households with broadband')
 civa <- civa %>% rename_at('lv', ~'Library visits per resident')
+civa <- civa |> inner_join((scalar_inc),by = join_by(Geo))
 ```
 
 
@@ -620,7 +652,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
                                "U.S." = "#737F2E")) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
   labs(x = NULL, y = NULL, fill = "Geography") +
-  theme(axis.text.x = element_text(angle = 75, hjust = 1, size = 3.6), axis.text.y = element_text(size = 3), legend.title = element_text(size = 6, face ="bold"), legend.text = element_text(size = 6),
+  theme(axis.text.x = element_text(angle = 75, hjust = 1, size = 3.6), axis.text.y = element_text(size = 3), legend.title = element_text(size = 6, face ), legend.text = element_text(size = 6),
     strip.text = element_text(face = "bold", size = 5)) 
   
 ```
