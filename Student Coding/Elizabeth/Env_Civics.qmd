@@ -208,7 +208,6 @@ cev_t |> opt_table_font('Manrope')
 
 
 ## Figure 1
-##Data Tidying Figure 1
 
 #Voter Turnout
 ```{r}
@@ -327,10 +326,8 @@ scalar_p <- bind_rows(ne_p, us_p, ma_pcount)
 
 ```
 
-#Data Visualization [USE] Fig. 1
+#Data Visualization Set-Up Fig. 1 and 2
 ```{r}
-#us_ce = state_vr, state_vot, state_rr barchart
-#county_ce = ma_pcount, county_vot, county_rr bubblechart
 
 us_ce <- merge(state_vot_avg, ne_rr, by = "Geo")
 
@@ -352,7 +349,7 @@ us_ce <- us_ce |>
     values_to = "Percentage") 
 ```
 
-#States Graph
+#Figure 1 Bar Graph
 ```{r}
 us_ce <- us_ce %>%
   mutate(Geo = fct_relevel(Geo, 
@@ -368,7 +365,7 @@ us_ce <- us_ce %>%
 
 ```
 
-#County Graph
+#County Bar Graph
 ```{r}
 barcty_ce <- barcty_ce |> 
   pivot_longer(
@@ -392,6 +389,7 @@ ggplot(barcty_ce, aes(x = Geo, y = Percentage, fill = indic)) +
 ```
 
 
+##Figure 2 
 #County CE Choropleth
 ```{r}
 nce_sf <- read_sf("ec data/counties/COUNTIESSURVEY_POLYM_GENCOAST.shp") 
@@ -445,7 +443,7 @@ ggdraw() +
 ```
 
 
-##Figure 2
+##Figure 3
 #Social Associations
 ```{r}
 
@@ -593,7 +591,7 @@ scalar_inc <- bind_rows(scalar_inc, us_inc)
 
 ```
 
-#Fig. 2 Visual
+#Fig. 3 Visual
 ```{r}
 
 scalar_lr <- scalar_lr |> mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
@@ -614,11 +612,8 @@ civa <- civa |> inner_join((scalar_inc),by = join_by(Geo))
 ```
 
 
-## Dr. Cab's Code 
+## Fig. 3 Dr. Cab's Code 
 ```{r}
-## notes: missing CT? Number of news outlets is misleading as an indicator 
-## dec 5: CT added in, news outlets now per 10,000 residents
-
 ## prep data for visualizing
 civa_bar <- civa |> 
   mutate(geography = case_when(
@@ -660,7 +655,7 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
   
 ```
 
-## Figure 3
+## Figure 4
 #EJ Map
 ```{r}
 

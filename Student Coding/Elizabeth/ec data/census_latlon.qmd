@@ -1,0 +1,70 @@
+---
+title: "census_latlon"
+---
+
+```{r}
+install.packages("tidyverse")
+install.packages("gt")
+install.packages("gtsummary")
+install.packages("readr")
+install.packages("rmarkdown")
+install.packages("usethis")
+install.packages("tigris")
+install.packages("dplyr")
+install.packages("googlesheets4")
+install.packages("devtools")
+install.packages("totalcensus")
+install.packages("stringr")
+install.packages('sf')
+
+library(tidyverse)
+library(gt)
+library(gtsummary)
+library(readr)
+library(rmarkdown)
+library(usethis)
+library(tigris)
+library(dplyr)
+library(googlesheets4)
+library(devtools)
+library(totalcensus)
+library(stringr)
+library(sf)
+
+```
+
+#County Census Coordinates
+```{r}
+#source data for this sf can be found at: https://www.census.gov/cgi-bin/geo/shapefiles/index.php?year=2026&layergroup=Counties+%28and+equivalent%29
+
+cty_latlon <- read_sf("tl_2026_us_county/tl_2026_us_county.shp") |> filter(STATEFP %in% c("25")) |> subset(select = c(GEOID,NAMELSAD,INTPTLAT,INTPTLON)) 
+
+cty_latlon <- cty_latlon %>% rename_at('GEOID', ~'FIPS_STCO') 
+cty_latlon <- st_drop_geometry(cty_latlon)
+
+write_csv(cty_latlon, file="C:/Users/erhol/OneDrive/Documents/env_civ/census_latlon")
+
+``` 
+
+
+
+
+
+
+
+#Town Census Coordinates
+```{r}
+#source data for this sf can be found at: https://www.census.gov/cgi-bin/geo/shapefiles/index.php?year=2026&layergroup=Blocks+%282020%29
+twn_latlon <- read_sf("tl_2026_25_tabblock20/tl_2026_25_tabblock20.shp") |> subset(select = c(COUNTYFP20,INTPTLAT20,INTPTLON20))
+
+ twn_latlon |> pivot_wider(
+    names_from = COUNTYFP20,
+    values_from = seen
+  )
+
+
+```
+
+
+```{r}
+```
