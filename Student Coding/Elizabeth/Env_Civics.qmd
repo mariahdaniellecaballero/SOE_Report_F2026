@@ -157,6 +157,8 @@ scalar_popn <- bind_rows(ne_popn, cty_popn, us_popn)
 ##Table 2
 ```{r}
 cev <- read_csv('ec data/cev.csv')
+#U.S. Census Bureau's and AmeriCorps Current Population Survey Civic Engagement and Volunteering Supplement (CEV)
+
 cev <- cev %>% rename_at('State', ~'2023 State')
 cev <- cev %>% select(contains("2023"))
 cev <- cev %>% rename_at('2023 State', ~'State')
@@ -212,6 +214,7 @@ cev_t |> opt_table_font('Manrope')
 #Voter Turnout
 ```{r}
 us_vot <- read_csv('ec data/Turnout_2024G_v0.4.csv') |> subset(select = c(VAP_TURNOUT_RATE, STATE_ABV)) 
+#University of Florida Election Lab Data
 
 state_vot_avg <- us_vot |> filter(STATE_ABV %in%  c("US", "MA", "ME", "NH", "RI", "VT", "CT"))
 
@@ -219,6 +222,7 @@ county_vot <- get_chrr_measure_data(
   geography = "county",
   measure = 177,
   release_year = 2024)
+#County Health Rankings from University of Wisconsin Population Health Institute
 
 county_vot <- county_vot |> subset(select = -c(numerator,denominator,ci_low,ci_high))
 
@@ -244,6 +248,7 @@ state_vot_avg <- state_vot_avg %>%
 ```{r}
 eavs <- read_csv('ec data/2024eavs.csv') |> subset(select = c(FIPSCode,State_Abbr,A1a))
 #eavs <- convert_fips_to_names(c(eavsFIPSCode),states=c(eavsState_Abbr), geo_header = "COUNTY")
+#U.S. Election Assistance Commission 2024 data
 
 eavs$FIPSCode<-as.numeric(eavs$FIPSCode)
 
@@ -257,6 +262,7 @@ eavs_c <- summarise(eavs, regs = sum(A1a), .by = FIPS_code)
 popn <- read_csv('ec data/LiteracyRates - County.csv') |> subset.data.frame(select = c(grpName,FIPS_code, POP, County), na.rm = TRUE) |> filter(grpName %in%  c('all')) 
 popn$grpName <- NULL 
 popn$FIPS_code<-str_pad(popn$FIPS_code, 5, pad = "0")
+#Population data from U.S. PIAAC dataset
 
 rr <- popn
 
@@ -451,6 +457,7 @@ us_soc <- get_chrr_measure_data(
   geography = "county",
   measure = 140,
   release_year = 2024)
+#County Health Ranking from University of Wisconsin Population Health Institute
 
 us_soc <- us_soc |> subset(select = -c(numerator,denominator,ci_low,ci_high))
             
@@ -495,15 +502,16 @@ us_soc <- NULL
 #Literacy
 ```{r}
 us_lr <- read_csv('ec data/LiteracyRates_Nation.csv') |> filter(grpName == 'all') |> subset(select = c(Country,Lit_A)) 
+#U.S. PIAAC nationwide dataset
 
 us_lr <- us_lr %>% rename_at('Country', ~'Geo')
 
 
 ne_lr <- read_csv('ec data/LiteracyRates - State (1).csv') |> filter(grpName == 'all') |> subset(select = c(State,FIPS_code,Lit_A)) |> filter(FIPS_code %in% c("25", "9", "23", "33", "50", "44"))
-
-  #("Massachusetts","Connecticut","Maine","New Hampshire","Vermont","Rhode Island"))
+#U.S. PIAAC state dataset
 
 county_lr <- read_csv('ec data/LiteracyRates - County.csv') |> filter(grpName == 'all') |> filter(State == 'Massachusetts') |> subset(select = c(FIPS_code,County,Lit_A)) 
+#U.S. PIAAC county dataset
 
 ne_lr <- ne_lr %>% rename_at('State', ~'Geo')
 county_lr <- county_lr %>% rename_at('County', ~'Geo')
@@ -545,7 +553,7 @@ scalar_lvbb$Abbr <- NULL
 ```{r}
 scalar_ln <- read_sheet('https://docs.google.com/spreadsheets/d/1Xh72Rks4HVnRgbuBJMCQCfX1JgeOL9Cm8nFpEUDYRKc/edit?gid=0#gid=0')
 
-#Data Source: 2026,https://localnewsinitiative.northwestern.edu/projects/state-of-local-news/2026/
+#Data Source: 2026, https://localnewsinitiative.northwestern.edu/projects/state-of-local-news/2026/
 
 scalar_ln <- scalar_ln |> mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
 scalar_popn <- scalar_popn |> mutate(Geo = recode(Geo, 'United States' = 'U.S.'))
@@ -560,6 +568,7 @@ scalar_ln$tr_out <- (scalar_ln$Outlets / (scalar_ln$POP / 10000))
 #Household Median Income
 ```{r}
 scalar_inc <- read_csv('ec data/HDPulse_data_export.csv')
+#NIH Household Median Income dataset
 
 scalar_inc <- slice(scalar_inc, 5:19)
 scalar_inc <- scalar_inc %>% rename_at('Median Household Income for Massachusetts by County', ~'inc')
@@ -612,7 +621,7 @@ civa <- civa |> inner_join((scalar_inc),by = join_by(Geo))
 ```
 
 
-## Fig. 3 Dr. Cab's Code 
+## Fig. 3 Dr. Cab's Code for Data Visualization
 ```{r}
 ## prep data for visualizing
 civa_bar <- civa |> 
@@ -660,6 +669,8 @@ ggplot(civa_bar, aes(x = Geo, y = value, fill = geography)) +
 ```{r}
 
 ej <- readxl::read_excel('~/soe/SOE_Report_F2026/Student Coding/Elizabeth/ec data/EJ Screening Summary Download.xlsx')
+#MA Bureau of Geographic Information dataset
+
 ej <- ej %>% rename_at('City/town', ~'TOWN')
 ej <- ej %>% rename_at('Percent of Population in EJ neighborhoods', ~'ejcrit')
 
@@ -671,6 +682,7 @@ twn_cty <- read_sf("ec data/townssurvey_shp (1)/TOWNSSURVEY_POLYM_GENCOAST.shp")
   subset.data.frame(select = -c(
     POP1960, POP1970, POP1980, POP1990, POP2000, POP2010, POPCH10_20)) |> subset.data.frame(select = c(TOWN, COUNTY, geometry))
 twn_cty <- twn_cty |> st_drop_geometry(twn_cty)
+#MA 
 
 
 ej <- merge(ej, twn_cty, by = 'TOWN')
